@@ -1399,7 +1399,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v65'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v66'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1451,12 +1451,29 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v65/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v66/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
   assert.ok(!/greet|Good morning/.test(fs.readFileSync(__dirname + '/index.html', 'utf8') + fs.readFileSync(__dirname + '/app.js', 'utf8')), 'welcome greeting removed');
   assert.ok(!/\(\?<[=!]/.test(fs.readFileSync(__dirname + '/theme.js', 'utf8')), 'no regex lookbehind');
+});
+
+const Home = require('./home.js');
+test('home: jobs group into current and past, newest first, and Reopen puts them back', () => {
+  const cl = { a: { id: 'a', updated: 1 }, b: { id: 'b', updated: 3 }, c: { id: 'c', updated: 2, status: 'done' } };
+  let g = Home.group(cl);
+  assert.deepStrictEqual(g.current.map(x => x.id), ['b', 'a']); assert.deepStrictEqual(g.done.map(x => x.id), ['c']);
+  Home.setDone(cl.b, true, 9); g = Home.group(cl);
+  assert.deepStrictEqual(g.done.map(x => x.id), ['b', 'c']); assert.strictEqual(cl.b.completed, 9);
+  Home.setDone(cl.b, false, 10); assert.ok(!('completed' in cl.b)); assert.strictEqual(Home.group(cl).current[0].id, 'b');
+  assert.deepStrictEqual(Home.group(null), { current: [], done: [] });
+});
+test('home: home.js has no DOM and is precached, index loads it before app.js', () => {
+  const fs = require('fs'), h = fs.readFileSync(__dirname + '/home.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/\b(document|window|localStorage)\b/.test(h));
+  assert.ok(fs.readFileSync(__dirname + '/sw.js', 'utf8').includes("'./home.js'"));
+  const ix = fs.readFileSync(__dirname + '/index.html', 'utf8'); assert.ok(ix.indexOf('home.js') < ix.indexOf('app.js'));
 });
 
 console.log('FortiGate setup guide');

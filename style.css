@@ -885,3 +885,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 @media (max-width: 600px) { .wordmark { display: none; } .top { padding: 4px; gap: 4px; } .pill { font-size: 11px; padding: 2px 6px; } }
 @media (max-width: 480px) { #btnInstall { font-size: 0; gap: 0; width: 40px; padding: 0; justify-content: center; } }
+
+/* Home screen (jobs) */
+.home { max-width: 760px; margin: 16px auto; padding: 0 16px; }
+body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !important; }
+.homehead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.homehead h2 { margin: 0; }
+.homegrp h3 { margin: 18px 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.joblist { display: grid; gap: 8px; }
+.job { display: flex; gap: 8px; align-items: stretch; }
+.jobmain { flex: 1; min-width: 0; text-align: left; display: grid; gap: 2px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--text); font: inherit; cursor: pointer; }
+.jobmain:hover { background: var(--panel2); }
+.jobmain span { font-size: 12px; color: var(--muted, var(--text)); opacity: .75; }
+@media print { .home, .homebtn { display: none !important; } }

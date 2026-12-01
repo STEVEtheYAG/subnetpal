@@ -375,3 +375,8 @@ Steven built a real FortiGate from SubnetPal's CLI; Bob found 5 gaps. The genera
 - Radii: controls 10, cards 12, panels 16. Spacing on a 4px grid. Tabs are a quiet segmented control, left aligned, with a page-colour halo so scrolled cards don't peek round it.
 - The floating "S" is gone; a SubnetPal wordmark sits in the top bar (hidden under 600px).
 - Assumptions: kept all 5 palettes and both themes; report/print styling unchanged apart from weights; changes are an override block at the end of `style.css` plus a sed of 700/800 weights and uppercase labels.
+
+## Home screen: jobs (1 Dec, cache v66)
+- SubnetPal now opens on **Home**: New job, Current jobs, Past completed jobs. A job is a client, so nothing already saved moves. **Mark complete** (in Client info, or on Home) sets `status:'done'` and moves it to Past; **Reopen** puts it back. `home.js` holds the pure grouping (no DOM).
+- The **Home** button in the top bar returns to it. Assumption: "GUI" means the FortiOS Lab; it already has **Open in its own window** (now a named window, so it reuses one tab). Send to Lab still targets the embedded copy.
+- Next stages (not built): brief scraper, missing-info indicator with "Move forward anyway".

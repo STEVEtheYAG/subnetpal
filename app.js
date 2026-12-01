@@ -82,6 +82,31 @@
     $('#samples').addEventListener('click', e => { const b = e.target.closest('[data-sample]'); if (b) addClient(Intake.sampleClient(b.dataset.sample)); });
   }
 
+
+  // ---------- home (jobs) ----------
+  const homeOn = () => !$('#home').hidden;
+  function showHome(on) {
+    $('#home').hidden = !on; document.body.classList.toggle('onhome', on);
+    if (on) renderHome();
+  }
+  function renderHome() {
+    const g = Home.group(store.clients);
+    const row = c => `<div class="job"><button type="button" class="jobmain" data-open="${esc(c.id)}"><b>${esc(c.name || 'New client')}</b><span>${c.site ? esc(c.site) + ' · ' : ''}${Home.isDone(c) ? 'Completed ' + new Date(c.completed || c.updated || 0).toLocaleDateString() : 'Updated ' + new Date(c.updated || 0).toLocaleDateString()}</span></button><button type="button" class="btn sm" data-toggle="${esc(c.id)}">${Home.isDone(c) ? 'Reopen' : 'Mark complete'}</button></div>`;
+    $('#homeCur').innerHTML = g.current.map(row).join('') || '<p class="hint">No current jobs. Press New job.</p>';
+    $('#homeDone').innerHTML = g.done.map(row).join('') || '<p class="hint">Nothing completed yet.</p>';
+    $('#homeCurN').textContent = g.current.length; $('#homeDoneN').textContent = g.done.length;
+  }
+  function bindHome() {
+    $('#btnHome').addEventListener('click', () => showHome(true));
+    $('#homeNew').addEventListener('click', () => { addClient(Intake.newClient('New client')); showHome(false); setSideCollapsed(false); const n = $('#i-name'); n.focus(); n.select(); });
+    $('#home').addEventListener('click', e => {
+      const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]');
+      if (o) { selectClient(o.dataset.open); showHome(false); }
+      else if (t) { const c = store.clients[t.dataset.toggle]; if (c) { Home.setDone(c, !Home.isDone(c)); save(); renderHome(); renderClientSel(); } }
+    });
+    $('#btnComplete').addEventListener('click', () => { const c = cur(); if (!c) return; Home.setDone(c, true); save(); toast('Moved to Past completed jobs'); showHome(true); });
+  }
+
   // ---------- intake (left panel) ----------
   function buildReqs() {
     $('#reqs').innerHTML = Intake.OPTIONAL.map(o => `<div class="reqrow" data-row="${o.key}">
@@ -1385,7 +1410,7 @@
   // ---------- init ----------
   load();
   buildReqs();
-  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp();
+  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp(); bindHome();
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
   if (!cur()) {
@@ -1399,6 +1424,7 @@
   }());
   setOpen('plan', false);
   registerSW(); bindInstall(); bindSplit();
+  showHome(true);
   const legacy = { clients: 'plan', intake: 'plan', plan: 'plan', map: 'diagram', outputs: 'export' };
   window.SubnetPal = {
     get state() { return store; }, get result() { return result; }, recalc, setOpen,
