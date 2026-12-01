@@ -86,9 +86,9 @@
   // ---------- home (jobs) ----------
   let briefRes = null;
   function showHome(on) {
-    $('#home').hidden = !on; if (on) $('#brief').hidden = true;
-    document.body.classList.toggle('onhome', on || !$('#brief').hidden);
-    if (on) { briefReset(); renderHome(); }
+    $('#home').hidden = !on; $('#brief').hidden = true;
+    document.body.classList.toggle('onhome', on);
+    briefReset(); if (on) renderHome();
   }
   // New job: the brief screen. Scanning and highlighting are in brief.js; the text is cleared on leaving.
   function briefReset() { briefRes = null; $('#briefText').value = ''; $('#briefFile').value = ''; $('#briefOut').hidden = true; $('#briefMsg').textContent = ''; }
