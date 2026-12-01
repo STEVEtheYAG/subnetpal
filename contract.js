@@ -115,7 +115,9 @@
   const EX = {
     name(S, text) {
       const l = labelText(text, /^\s*(?:client|customer|prepared for|company(?: name)?|organi[sz]ation|account name|end user|purchaser)(?: name)?\s*[:\-–]\s*(.{2,90})$/im, 80);
-      if (l) return Object.assign(l, { conf: 'high' });
+      if (l && !/^(?:dr|mr|mrs|ms|miss|prof)\b\.?\s|\d/i.test(l.value)) return Object.assign(l, { conf: 'high' });
+      const t = /^(?:[^\n]{0,40}?[-–:]\s*)?([A-Z][\w&'’]*(?: [A-Z][\w&'’]*){0,4} (?:Group|Ltd|Limited|Pty Ltd|Clinic|Practice|Surgery|School|& Co))\s*$/m.exec(text.slice(0, 600));
+      if (t) return Object.assign(clip(t[0].trim(), 0, t[0].trim().length), { value: t[1], conf: 'medium', note: 'Taken from the title line.' });
       const m = /([A-Z0-9][A-Za-z0-9&.,'’\- ]{1,60}?\b(?:Ltd|Limited|LLP|LLC|PLC|Inc|GmbH|Partners|Group|Associates|Practice|Clinic|School|Surgery|Academy|& Co))\b\.?[^()\n]{0,90}\(\s*(?:the\s+)?[“"'‘]?(?:Client|Customer|Buyer|Purchaser)[”"'’]?\s*\)/.exec(text);
       return m ? Object.assign(clip(m[0].replace(/\s+/g, ' '), 0, m[1].length), { value: m[1].replace(/\s+/g, ' ').trim(), conf: 'medium', note: 'Taken from where the contract defines the Client.' }) : null;
     },
@@ -123,7 +125,9 @@
       const l = labelText(text, /^\s*(?:site address|installation address|site location|premises address|premises|service address|delivery address|address of (?:the )?(?:site|premises))\s*[:\-–]\s*(.{6,140})$/im, 140);
       if (l) return Object.assign(l, { conf: /\d|[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/.test(l.value) ? 'high' : 'medium' });
       const m = /(?:install(?:ed|ation)?|supplied|delivered|located|based)\s+(?:at|to)\s+((?:\d+[A-Za-z]?,?\s+)?[A-Z][\w'’\- ]+(?:,\s*[\w'’\- ]+){1,3}\s+[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2})/.exec(text);
-      return m ? Object.assign(clip(m[0], 0, m[0].length), { value: m[1].replace(/\s+/g, ' ').trim(), conf: 'medium' }) : null;
+      if (m) return Object.assign(clip(m[0], 0, m[0].length), { value: m[1].replace(/\s+/g, ' ').trim(), conf: 'medium' });
+      const au = /\b\d+[A-Za-z]?\s+[A-Z][\w'’]+(?:\s+[A-Z][\w'’]+){0,2}\s+(?:Road|Rd|Street|St|Avenue|Ave|Lane|Drive|Place|Court|Parade|Highway)\b,?\s+[A-Z][A-Za-z ]{2,25}\s+(?:NSW|VIC|QLD|SA|WA|TAS|NT|ACT)\s+\d{4}\b/.exec(text);
+      return au ? Object.assign(clip(au[0], 0, au[0].length), { value: au[0].replace(/\s+/g, ' ').trim(), conf: 'medium', note: 'An address found in the text.' }) : null;
     },
     staff(S) {
       const skip = /\b(remote|home|hybrid|guest|visitor|public|wi-?fi|wireless|temporary|contractor|vpn|iot|device|concurrent)\w*\W*$/i;
@@ -132,15 +136,15 @@
       if (lab && lab.conf === 'high') return lab;
       return count(S, new RegExp('\\b' + NUM + '(?:\\s*(?:-|–|to)\\s*' + NUM + ')?\\s+(?:full[- ]time\\s+|permanent\\s+|office[- ]based\\s+|office\\s+|on-?site\\s+)?' + NOUN_STAFF + '\\b'), { skip, skipAfter }) || lab;
     },
-    guest: S => feature(S, /\b(?:guest|visitor|public)\s*(?:wi-?fi|wifi|wireless|network|access|internet|vlan|ssid)\b|\bseparate guest\b/),
-    guestCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:concurrent\\s+)?(?:guest|visitor)s?(?:\\s+(?:users|devices|clients))?\\b')),
+    guest: S => feature(S, /\b(?:guest|visitor|public)\s*(?:wi-?fi|wifi|wireless|network|access|internet|vlan|ssid)\b|\b(?:patient|customer)s?(?:'s)?\s+(?:waiting[- ]room\s+)?(?:wi-?fi|wifi|wireless)\b|\bwaiting[- ]room\s+(?:wi-?fi|wifi|wireless)\b|\bseparate guest\b/),
+    guestCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:concurrent\\s+)?(?:guest|visitor|patient)s?(?:\\s+(?:users|devices|clients))?\\b')),
     iot: S => feature(S, /\b(?:iot|internet of things|smart\s+(?:devices?|tvs?|displays?|thermostats?|sensors?|lighting|meters?|screens?)|building management system|bms|environmental sensors?)\b/),
     iotCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:iot(?:\\s+devices?)?|smart\\s+(?:devices?|tvs?|displays?|thermostats?|sensors?|screens?)|sensors?)\\b')),
     cameras: S => feature(S, /\b(?:cctv|ip cameras?|security cameras?|surveillance cameras?|nvr)\b/),
     camerasCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:ip\\s+|security\\s+|cctv\\s+|surveillance\\s+)?cameras?\\b')),
     serversWhere(S) {
       const cloud = matches(S, /\b(?:no|without)\s+(?:on-?(?:site|premises?|prem)|local)\s+servers?\b|\bcloud[- ]only\b|\bfully\s+(?:in\s+the\s+)?cloud\b/);
-      const onprem = matches(S, /\b(?:on-?(?:site|premises?|prem)|local)\s+(?:file\s+|application\s+|database\s+|domain\s+)?servers?\b|\b(?:file server|domain controller|hyper-?v|vmware|esxi)\b/)
+      const onprem = matches(S, /\bservers?\b[^.]{0,50}\b(?:is|are)\s+on-?(?:site|premises?|prem)\b|\b(?:on-?(?:site|premises?|prem)|local)\s+(?:file\s+|application\s+|database\s+|domain\s+)?servers?\b|\b(?:file server|domain controller|hyper-?v|vmware|esxi)\b/)
         .filter(h => !negated(h.s, h.m.index, h.m[0].length));
       if (cloud.length && onprem.length) return found(onprem[0], { value: 'onprem', conf: 'low', note: 'The text mentions both cloud-only and on-site servers. Check the contract.', alts: [cloud[0].s.slice(0, 160)] });
       if (cloud.length) return found(cloud[0], { value: 'cloud', conf: 'high' });
@@ -167,7 +171,7 @@
       return found(score[0].hits[0], { value: score[0].k, conf: score[0].hits.length >= 2 ? 'medium' : 'low', note: score[0].hits.length >= 2 ? `${score[0].hits.length} mentions.` : 'Only one mention.' });
     },
     pos: S => feature(S, /\b(?:card payments?|pci(?:[- ]dss)?|card terminals?|chip and pin|payment terminals?|pdq|epos|point[- ]of[- ]sale|pos terminals?|take(?:s)? cards?|credit cards?)\b/),
-    posCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:card|payment|pdq|pos|epos)\\s+(?:terminals?|machines?|devices?)\\b')),
+    posCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:card\\s+payment|card|payment|pdq|pos|epos)\\s+(?:terminals?|machines?|devices?)\\b')),
     dualWan(S) {
       const two = matches(S, /\bdual[- ]wan\b|\btwo\s+(?:internet\s+)?(?:lines|connections|circuits|isps?|links)\b|\bsecond\s+(?:internet\s+)?(?:line|connection|circuit)\b|\b(?:4g|5g|lte)\s+(?:backup|failover)\b|\bbackup\s+(?:internet|line|connection|4g|5g|lte)\b|\bprimary and (?:backup|secondary)\b/);
       const one = matches(S, /\b(?:single|one)\s+(?:internet\s+)?(?:line|connection|circuit)\b/);
@@ -187,7 +191,7 @@
     },
     voice: S => feature(S, /\b(?:voip|sip trunks?|hosted (?:telephony|voice|phones?|pbx)|cloud (?:telephony|phones?|pbx)|ip phones?|ip telephony|pbx|unified communications|desk ?phones?|handsets?)\b/),
     voip(S) {
-      const hosted = matches(S, /\b(?:hosted\s+(?:telephony|voice|phones?|pbx)|cloud\s+(?:telephony|phones?|pbx)|teams phones?|sip trunks?|ringcentral|8x8|zoom phone)\b/);
+      const hosted = matches(S, /\b(?:hosted\s+(?:telephony|voice|voip|phones?|pbx)|cloud\s+(?:telephony|phones?|pbx)|teams phones?|sip trunks?|ringcentral|8x8|zoom phone)\b/);
       const onprem = matches(S, /\bon-?(?:site|premises?|prem)\s+(?:pbx|phone system|telephony)\b|\blocal pbx\b|\basterisk\b|\bavaya\b/);
       if (hosted.length && onprem.length) return found(hosted[0], { value: 'hosted', conf: 'low', note: 'Both hosted and on-site phone systems are mentioned.', alts: [onprem[0].s.slice(0, 160)] });
       if (hosted.length) return found(hosted[0], { value: 'hosted', conf: COND.test(hosted[0].s) ? 'low' : 'medium' });

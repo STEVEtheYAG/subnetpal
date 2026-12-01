@@ -19,16 +19,21 @@
   ];
   const GROUP_OF = { name: 'client', site: 'client', industry: 'client', dualWan: 'wan', internetType: 'wan', remote: 'vpn', remoteCount: 'vpn', siteVpn: 'vpn' };
 
+  // Prose paragraphs hold several statements on one line; readNotes reads one per line. Split at sentence ends and at ", but" / " but ".
+  function clauses(text) {
+    return String(text || '').replace(/([.!?])[ \t]+(?=[A-Z0-9"(])/g, '$1\n').replace(/,?[ \t]+but[ \t]+(?=[a-z])/gi, '.\n');
+  }
+
   // text -> { ok, error?, groups:[{ id, title, items:[{ label, value, hit, key? }] }], terms:[string], fields:[contract fields], count }
   function scan(text) {
     const c = Contract.extract(text);
     if (!c.ok) return { ok: false, error: c.error.replace('contract text', 'brief').replace('.txt file', '.txt, .pdf or .docx file'), groups: [], terms: [], fields: [], count: 0 };
-    const n = Prep.readNotes(text);
+    const n = Prep.readNotes(clauses(text));
     const by = {}; GROUPS.forEach(g => { by[g.id] = []; });
     c.fields.forEach(f => by[GROUP_OF[f.key] || 'people'].push({ key: f.key, label: f.label, value: f.display, hit: f.hit || '' }));
     if (n.client && !c.fields.some(f => f.key === 'name')) by.client.push({ label: 'Client name', value: n.client, hit: n.client });
-    n.networks.forEach(v => by.networks.push({ label: (v.vlan ? 'VLAN ' + v.vlan + ' ' : '') + v.name, value: v.size ? 'about ' + v.size + ' devices' : (v.members || ''), hit: v.name }));
-    n.flows.forEach(f => by.flows.push({ label: f.who + ' → ' + f.what, value: f.how || '', hit: f.raw || '' }));
+    n.networks.forEach(v => by.networks.push({ label: (v.vlan ? 'VLAN ' + v.vlan + ' ' : '') + v.name, value: v.size ? (v.size === 1 ? '1 device' : 'about ' + v.size + ' devices') : (v.members || ''), hit: v.name }));
+    n.flows.forEach(f => by.flows.push({ label: f.who + ' → ' + f.what, value: f.how || 'allow', hit: f.raw || '' }));
     if (n.wanPort) by.wan.push({ label: 'WAN port', value: n.wanPort, hit: n.wanPort });
     if (n.remote && !c.fields.some(f => f.key === 'remoteCount')) by.vpn.push({ label: 'Remote staff', value: String(n.remote), hit: '' });
     n.admin.forEach(a => by.admin.push({ label: 'Admin', value: a, hit: a }));

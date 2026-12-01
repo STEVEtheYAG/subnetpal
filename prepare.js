@@ -86,7 +86,7 @@
     ['voice', /\b(?:voice|voip|desk phones?|handsets?|pbx)\b/],
     ['cameras', /\b(?:cameras?|cctv|nvr)\b/],
     ['iot', /\b(?:iot|smart (?:tvs?|devices?)|sensors?|tvs?)\b/],
-    ['staff', /\b(?:staff|employees?|users?|office|pcs?|laptops?|desktops?|workstations?|tablets?|corporate|lan|physios?|doctors?|nurses?|reception|teachers?|admins?|owners?|managers?)\b/],
+    ['staff', /\b(?:staff|employees?|users?|office|pcs?|laptops?|desktops?|workstations?|tablets?|corporate|lan|physios?|doctors?|nurses?|clinical|reception|teachers?|admins?|owners?|managers?)\b/],
   ];
   const kindOf = t => { const l = String(t || '').toLowerCase(); const k = KIND_WORDS.find(([, re]) => re.test(l)); return k ? k[0] : ''; };
   const PEOPLE = /\b(?:staff|people|persons?|users?|employees?|physios?|doctors?|nurses?|dentists?|reception(?:ists?)?|billing|admins?|teachers?|students?|visitors?|guests?|patients?|contractors?|managers?|owners?|accountants?|team|workers?)\b/;
@@ -211,6 +211,8 @@
       if (a) { flowLines.push({ who: a[1], what: a[2], how: a[3] || '', raw: body }); return; }
       const sAllow = /^(.+?)\s+(?:needs?|wants?|must|should|can|has|have)\s+(?:to\s+)?(?:be able to\s+)?(?:only\s+)?(?:reach|access|get to|use|talk to|connect to|print to|see|open)\s+(?:the\s+)?(.+?)(?:\s+(?:on|via|over|using|with)\s+(.+?))?\.?$/i.exec(body);
       const sDeny = /^(.+?)\s+(?:can'?t|cannot|can not|must not|mustn'?t|should not|shouldn'?t|never|may not)\s+(?:be able to\s+)?(?:reach|access|get to|see|talk to|connect to|use)\s+(?:the\s+)?(.+?)(?:\s+(?:on|via|over)\s+(.+?))?\.?$/i.exec(body);
+      const sPrint = /^(.+?)\s+(?:needs?|must be able|should be able|want|wants|require|requires)\s+(?:to\s+)?print(?:ing)?\b/i.exec(body);
+      if (sPrint && sec !== 'admin' && sec !== 'prove') { flowLines.push({ who: sPrint[1], what: 'printers', how: 'allow print', raw: body }); return; }
       if (sDeny && sec !== 'admin' && sec !== 'prove') { flowLines.push({ who: sDeny[1], what: sDeny[2], how: 'deny ' + (sDeny[3] || ''), raw: body }); return; }
       if (sAllow && sec !== 'admin' && sec !== 'prove') { flowLines.push({ who: sAllow[1], what: sAllow[2], how: 'allow ' + (sAllow[3] || ''), raw: body }); return; }
       // remote VPN users
@@ -219,7 +221,7 @@
         if (r && (sec === 'vpn' || /\b(?:vpn|forticlient|remote)\b/i.test(body))) out.remote = Math.min(+r[1], 500);
       }
       if (sec === 'admin' || (/\b(?:mfa|2fa|fortitoken|super_admin|read-only|trusted hosts?|admin (?:login|access))\b/i.test(body) && sec !== 'vpn' && sec !== 'prove')) { if (out.admin.length < 10) out.admin.push(cap(body, 200)); return; }
-      if (sec === 'prove' || /^(?:test|check|prove)\b/i.test(body)) { if (out.prove.length < 15) out.prove.push(cap(body, 200)); return; }
+      if (sec === 'prove' || /^(?:please\s+)?(?:test|check|prove)\b/i.test(body) || /\b(?:prove|test(?:ing)?|verify)\b[^.]{0,80}\bbefore (?:handover|go.?live|sign.?off)\b/i.test(body)) { if (out.prove.length < 15) out.prove.push(cap(body, 200)); return; }
       // nouns
       if (sec === 'people') { itemsOf(body).forEach(it => add(out.groups, it)); return; }
       if (sec === 'devices') { itemsOf(body).forEach(it => add(out.devices, it)); return; }

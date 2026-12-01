@@ -1399,7 +1399,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v67'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v68'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1451,7 +1451,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v67/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v68/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
@@ -1494,6 +1494,34 @@ test('brief: brief.js has no DOM, is precached and loads before app.js', () => {
   assert.ok(!/\b(document|window|localStorage)\b/.test(h));
   assert.ok(fs.readFileSync(__dirname + '/sw.js', 'utf8').includes("'./brief.js'"));
   const ix = fs.readFileSync(__dirname + '/index.html', 'utf8'); assert.ok(ix.indexOf('brief.js') < ix.indexOf('app.js'));
+});
+
+test('brief (Bob review, 1 Dec): a prose statement of work gives the right client, site, flows, admin and test lines', () => {
+  const r = Brief.scan(`Statement of Work - Harbourline Dental Group
+Prepared for: Dr Maya Chen, 14 Wharf Road, Newcastle NSW 2300
+
+Overview
+Harbourline Dental operates a single clinic with 18 staff (dentists, hygienists and reception). The practice has 4 printers, 6 card payment terminals at reception, and about 12 CCTV cameras. A patient waiting-room Wi-Fi is required, with roughly 25 patient devices at peak. The practice management server (Dentrix) is on-site and holds patient records. Eight staff work from home some days and need remote access.
+
+Internet
+The site has a 500/500 NBN fibre service and a 4G failover. A site-to-site VPN to the Sydney head office is required.
+
+Requirements
+Reception must be able to reach the card terminals but patients must never reach the clinical network. Reception and clinical staff need printing. Only the IT admin can manage the firewall, with MFA. Please prove the build by testing guest isolation and remote access before handover.
+
+Phones are hosted VoIP, 20 handsets.
+`);
+  const all = {}; r.groups.forEach(g => g.items.forEach(i => { all[g.id + '|' + i.label] = i.value; }));
+  assert.strictEqual(all['client|Client name'], 'Harbourline Dental Group');
+  assert.ok(/14 Wharf Road/.test(all['client|Site address']));
+  assert.strictEqual(all['people|Guest Wi-Fi'], 'Yes'); assert.strictEqual(all['people|Guest devices'], '25');
+  assert.strictEqual(all['people|Servers'], 'On-site servers'); assert.strictEqual(all['people|Card terminals'], '6');
+  assert.strictEqual(all['people|Phone system'], 'Hosted (cloud)');
+  const flows = r.groups.find(g => g.id === 'flows').items.map(i => i.label + ':' + i.value);
+  assert.ok(flows.some(f => /^Guest → Staff LAN:block$/.test(f)), flows.join('|'));
+  assert.ok(flows.some(f => /→ POS/.test(f)) && flows.some(f => /→ Printers:print/.test(f)));
+  assert.ok(r.groups.find(g => g.id === 'admin').items.length === 1 && r.groups.find(g => g.id === 'prove').items.length === 1);
+  assert.ok(!r.groups.some(g => g.items.some(i => /about 1 devices/.test(i.value))));
 });
 
 console.log('FortiGate setup guide');
