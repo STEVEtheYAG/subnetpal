@@ -35,6 +35,17 @@
   </div>
 </header>
 
+<main id="brief" class="home brief" aria-label="New job: brief" hidden>
+  <div class="homehead"><h2>New job</h2><button id="briefBlank" class="btn" type="button">Start without a brief</button></div>
+  <p class="hint"><b>Stays on this device.</b> The brief is read here in the browser only. It is not uploaded and not saved, and it is cleared when you leave this screen. Paste text or choose a .pdf, .docx or .txt file.</p>
+  <div class="btnrow"><input type="file" id="briefFile" accept=".pdf,.docx,.txt,text/plain" aria-label="Choose a brief file"><button id="briefScan" class="btn primary" type="button">Scan brief</button></div>
+  <textarea id="briefText" rows="8" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the brief or contract text here" aria-label="Brief text"></textarea>
+  <p id="briefMsg" class="hint" role="status"></p>
+  <div id="briefOut" class="briefout" hidden>
+    <div class="briefcols"><div><h3>Your brief, highlighted</h3><div id="briefMarked" class="briefmarked"></div></div><div><h3>What SubnetPal found <span class="badge" id="briefN">0</span></h3><div id="briefFound"></div></div></div>
+    <button id="briefCreate" class="btn primary" type="button">Create job from brief</button>
+  </div>
+</main>
 <main id="home" class="home" aria-label="Home" hidden>
   <div class="homehead"><h2>Jobs</h2><button id="homeNew" class="btn primary" type="button">+ New job</button></div>
   <section class="homegrp"><h3>Current jobs <span class="badge" id="homeCurN">0</span></h3><div id="homeCur" class="joblist"></div></section>
@@ -414,6 +425,7 @@
 <script src="report.js"></script>
 <script src="topology.js"></script>
 <script src="home.js"></script>
+<script src="brief.js"></script>
 <script src="lab.js"></script>
 <script src="app.js"></script>
 </body>

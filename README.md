@@ -380,3 +380,9 @@ Steven built a real FortiGate from SubnetPal's CLI; Bob found 5 gaps. The genera
 - SubnetPal now opens on **Home**: New job, Current jobs, Past completed jobs. A job is a client, so nothing already saved moves. **Mark complete** (in Client info, or on Home) sets `status:'done'` and moves it to Past; **Reopen** puts it back. `home.js` holds the pure grouping (no DOM).
 - The **Home** button in the top bar returns to it. Assumption: "GUI" means the FortiOS Lab; it already has **Open in its own window** (now a named window, so it reuses one tab). Send to Lab still targets the embedded copy.
 - Next stages (not built): brief scraper, missing-info indicator with "Move forward anyway".
+
+## Brief scraper (1 Dec, stage 2, cache v66 not yet bumped for push)
+- **New job** opens the Brief screen: paste text or choose a .pdf, .docx or .txt. `brief.js` runs `Contract.extract` (prose) and `Prep.readNotes` (notes layout) in one pass and lists what it found in Bob's reading order: client and site, people and devices, networks, who reaches what, internet, VPN, admin, prove it. The brief is shown with the matches highlighted.
+- **Create job from brief** makes a new client and fills the intake from the found fields (same rules as Import from contract: low-confidence fields are not applied). **Start without a brief** skips it.
+- Assumption: the brief text is not saved anywhere and is cleared when you leave the screen (same promise as contract import). Networks, flows, admin and test lines are shown but not yet sent to Prepare.
+- Next (stage 3, not built): a "missing from the brief" indicator with a **Move forward anyway** button.

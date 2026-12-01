@@ -84,10 +84,37 @@
 
 
   // ---------- home (jobs) ----------
-  const homeOn = () => !$('#home').hidden;
+  let briefRes = null;
   function showHome(on) {
-    $('#home').hidden = !on; document.body.classList.toggle('onhome', on);
-    if (on) renderHome();
+    $('#home').hidden = !on; if (on) $('#brief').hidden = true;
+    document.body.classList.toggle('onhome', on || !$('#brief').hidden);
+    if (on) { briefReset(); renderHome(); }
+  }
+  // New job: the brief screen. Scanning and highlighting are in brief.js; the text is cleared on leaving.
+  function briefReset() { briefRes = null; $('#briefText').value = ''; $('#briefFile').value = ''; $('#briefOut').hidden = true; $('#briefMsg').textContent = ''; }
+  function showBrief() { briefReset(); $('#home').hidden = true; $('#brief').hidden = false; document.body.classList.add('onhome'); $('#briefText').focus(); }
+  function enterSetup(addNew) {
+    if (addNew) addClient(Intake.newClient('New client'));
+    showHome(false); setSideCollapsed(false); const n = $('#i-name'); n.focus(); n.select();
+  }
+  async function briefFileText(f) {
+    if (f.size > DocRead.MAX_BYTES) throw new Error('That file is over 25 MB. Paste just the relevant parts.');
+    const bytes = new Uint8Array(await f.arrayBuffer()), kind = DocRead.kind(bytes, f.name);
+    if (kind === 'doc') throw new Error(DocRead.OLD_DOC_MSG);
+    if (kind === 'unknown') throw new Error('That file type is not supported. Choose a .pdf, .docx or .txt file, or paste the text.');
+    if (kind === 'docx') return DocRead.docxText(bytes);
+    if (kind === 'pdf') return pdfText(bytes);
+    if (f.size > 2 * 1024 * 1024) throw new Error('That file is over 2 MB. Paste just the relevant parts.');
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  function renderBrief() {
+    const r = briefRes, m = $('#briefMsg'); $('#briefOut').hidden = !(r && r.ok);
+    if (!r) return;
+    if (!r.ok) { m.textContent = r.error; return; }
+    m.textContent = r.count ? '' : 'Nothing recognisable found. Check the text, or start without a brief.';
+    $('#briefMarked').innerHTML = Brief.highlight($('#briefText').value, r.terms).map(x => x.mark ? `<mark>${esc(x.t)}</mark>` : esc(x.t)).join('');
+    $('#briefN').textContent = r.count;
+    $('#briefFound').innerHTML = r.groups.map(g => `<h4>${esc(g.title)}</h4><ul class="foundlist">${g.items.map(i => `<li><b>${esc(i.label)}</b>${i.value ? ': ' + esc(i.value) : ''}</li>`).join('')}</ul>`).join('');
   }
   function renderHome() {
     const g = Home.group(store.clients);
@@ -98,7 +125,21 @@
   }
   function bindHome() {
     $('#btnHome').addEventListener('click', () => showHome(true));
-    $('#homeNew').addEventListener('click', () => { addClient(Intake.newClient('New client')); showHome(false); setSideCollapsed(false); const n = $('#i-name'); n.focus(); n.select(); });
+    $('#homeNew').addEventListener('click', showBrief);
+    $('#briefBlank').addEventListener('click', () => enterSetup(true));
+    $('#briefScan').addEventListener('click', () => { briefRes = Brief.scan($('#briefText').value); renderBrief(); });
+    $('#briefFile').addEventListener('change', async e => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      try { $('#briefMsg').textContent = 'Reading the file on this device...'; $('#briefText').value = await briefFileText(f); briefRes = Brief.scan($('#briefText').value); renderBrief(); }
+      catch (err) { e.target.value = ''; $('#briefMsg').textContent = (err && err.message) || 'The file could not be read. Paste the text instead.'; }
+    });
+    $('#briefCreate').addEventListener('click', () => {
+      if (!briefRes || !briefRes.ok) return;
+      addClient(Intake.newClient('New client'));
+      const done = Contract.apply(cur(), briefRes.fields.filter(f => f.checked).map(f => ({ key: f.key, value: f.value })));
+      Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
+      enterSetup(false); toast(`Job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.`);
+    });
     $('#home').addEventListener('click', e => {
       const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]');
       if (o) { selectClient(o.dataset.open); showHome(false); }

@@ -1476,6 +1476,26 @@ test('home: home.js has no DOM and is precached, index loads it before app.js', 
   const ix = fs.readFileSync(__dirname + '/index.html', 'utf8'); assert.ok(ix.indexOf('home.js') < ix.indexOf('app.js'));
 });
 
+const Brief = require('./brief.js');
+test('brief: scan groups findings in Bob order and highlight marks them without losing text', () => {
+  const t = 'Client: Harbourline Dental\nWe have 25 staff and 6 printers.\nVLAN 10 Staff: laptops. Size for 40\nStaff -> Printers: allow print\nAdmin: MFA for all admins\nTwo internet lines and 5 remote users over VPN.';
+  const r = Brief.scan(t);
+  assert.ok(r.ok && r.count >= 6);
+  const ids = r.groups.map(g => g.id), order = Brief.GROUPS.map(g => g.id);
+  assert.deepStrictEqual(ids, order.filter(i => ids.indexOf(i) >= 0));
+  ['client', 'people', 'networks', 'flows', 'wan', 'vpn', 'admin'].forEach(i => assert.ok(ids.indexOf(i) >= 0, i));
+  const h = Brief.highlight(t, r.terms);
+  assert.strictEqual(h.map(x => x.t).join(''), t); assert.ok(h.some(x => x.mark));
+  assert.deepStrictEqual(Brief.highlight('xxabcabcyy', ['abc', 'BCA']).map(x => x.t + (x.mark ? '*' : '')), ['xx', 'abcabc*', 'yy']);
+  assert.strictEqual(Brief.scan('   ').ok, false);
+});
+test('brief: brief.js has no DOM, is precached and loads before app.js', () => {
+  const fs = require('fs'), h = fs.readFileSync(__dirname + '/brief.js', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(!/\b(document|window|localStorage)\b/.test(h));
+  assert.ok(fs.readFileSync(__dirname + '/sw.js', 'utf8').includes("'./brief.js'"));
+  const ix = fs.readFileSync(__dirname + '/index.html', 'utf8'); assert.ok(ix.indexOf('brief.js') < ix.indexOf('app.js'));
+});
+
 console.log('FortiGate setup guide');
 const G = require('./guide.js');
 const guideProj = () => ({ parent: '10.20.0.0/16', networks: [{ name: 'Management', hosts: 20, vlan: 10, role: 'Mgmt', kind: 'mgmt' }, { name: 'Staff', hosts: 50, vlan: 20, role: 'LAN', kind: 'staff' }, { name: 'Guest', hosts: 30, vlan: 30, role: 'Guest', kind: 'guest' }, { name: 'Cameras', hosts: 10, vlan: 40, role: 'LAN', kind: 'cameras' }, { name: 'Servers', hosts: 10, vlan: 50, role: 'LAN', kind: 'servers' }], opts: {}, existing: [], intake: { remote: { on: true, count: 5 } }, ifName: 'port2' });
