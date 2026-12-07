@@ -686,6 +686,8 @@ body:not(.showexp) .exp { display: none !important; }
 .plk .donelab { margin-left: auto; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 0 0 8px; }
 .ncard.done { opacity: .6; }
+.ncard.stale { border-left: 3px solid var(--warn, #d97706); }
+.donelab.st-changed, .donelab.st-unverified { color: var(--warn, #b45309); font-weight: 600; }
 .ncard.done .nt b { text-decoration: line-through; text-decoration-thickness: 1px; }
 .ncard.done .donelab { opacity: 1; color: var(--ok); }
 .ptile.done { border-left-color: var(--ok); }

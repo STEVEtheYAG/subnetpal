@@ -81,6 +81,27 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     assert.ok(/Nothing was changed/.test(await p.$eval('#restoreMsg', e => e.textContent)));
     assert.strictEqual(await p.evaluate(() => JSON.stringify(window.SubnetPal.state.clients)), before); await p.ctx.close();
   });
+  await test('UX-01: a tick is a labelled note, and a later change to the item shows "Changed since added"', async () => {
+    const p = await fresh(); await p.evaluate(() => document.querySelector('#btnDemo2').click()); await p.waitForTimeout(300);
+    const st = () => p.evaluate(() => Array.from(document.querySelectorAll('.donelab')).map(l => l.textContent.trim()));
+    assert.ok((await st()).length > 0 && (await st()).every(t => t === 'Not added'), 'starts as Not added');
+    const ticked = await p.evaluate(() => document.querySelector('.ncard[data-name]').dataset.name);
+    await p.evaluate(() => { const b = document.querySelector('.ncard[data-name] .donechk'); b.checked = true; b.dispatchEvent(new Event('input', { bubbles: true })); });
+    assert.ok((await st()).includes('Marked as added (your note)'), 'ticked');
+    await p.evaluate(nm => { const s = window.SubnetPal.state, c = s.clients[s.current]; c.networks.find(n => n.name === nm).vlan = 99; window.SubnetPal.recalc(); }, ticked);
+    await p.waitForTimeout(200);
+    const first = await p.evaluate(() => { const s = window.SubnetPal.state, c = s.clients[s.current]; return JSON.stringify(c.done); });
+    assert.ok(/"v":2/.test(first), 'stored with a fingerprint: ' + first);
+    const after = await st(); assert.ok(after.includes('Changed since added - re-apply'), 'shows changed: ' + after.join('|')); assert.ok(after.includes('Not added'), 'others unaffected');
+    assert.strictEqual(p.errs.length, 0, p.errs.join('; ')); await p.ctx.close();
+  });
+  await test('UX-01: an old plain `true` tick is shown as "Ticked earlier - reconfirm", not as added', async () => {
+    const p = await fresh(); await p.evaluate(() => document.querySelector('#btnDemo2').click()); await p.waitForTimeout(300);
+    await p.evaluate(() => { const s = window.SubnetPal.state, c = s.clients[s.current]; c.done = { 'n:Management': true }; window.SubnetPal.recalc(); });
+    await p.waitForTimeout(200);
+    assert.ok((await p.evaluate(() => Array.from(document.querySelectorAll('.donelab')).map(l => l.textContent.trim()))).includes('Ticked earlier - reconfirm'));
+    assert.strictEqual(await p.evaluate(() => document.querySelectorAll('.ncard.done').length), 0); await p.ctx.close();
+  });
   await browser.close(); srv.kill();
   console.log('\n' + passed + ' passed, ' + failed + ' failed'); process.exit(failed ? 1 : 0);
 })();

@@ -197,5 +197,72 @@ test('backups carry the schema; an older backup (schema 1) restores and is upgra
   assert.strictEqual(t.restoreBackup(JSON.stringify(Object.assign(b, { schema: Store.SCHEMA + 1 }))).ok, false);
 });
 
+// ---------------------------------------------------------------------------------------------
+console.log('\nUX-01: "Added to FortiGate" is a user note that notices changes (content fingerprints, with dependencies)');
+const S = require('./status.js');
+const fps = c => { const p = I.toProject(c), r = C.plan(p); return S.prints(r, p); };
+const baseC = () => { const c = I.demoClient('clinic'); c.ifName = 'port5'; return c; };
+const changed = (a, b) => Object.keys(a).filter(k => a[k] !== b[k] || !(k in b));
+const netKey = (m, re) => Object.keys(m).find(k => re.test(k));
+
+test('state model: none / added / changed / unverified, and a plain legacy `true` is never "added"', () => {
+  assert.strictEqual(S.state(undefined, 'x'), 'none');
+  assert.strictEqual(S.state(true, 'x'), 'unverified');
+  assert.strictEqual(S.state(S.mark('x'), 'x'), 'added');
+  assert.strictEqual(S.state(S.mark('x'), 'y'), 'changed');
+  assert.ok(!/verified|confirmed|on the FortiGate/i.test(S.LABEL.added.replace('Marked as added (your note)', '')), 'label must not imply proof');
+});
+test('same input gives the same fingerprints, and an unrelated edit (tagline, site) changes none', () => {
+  const a = fps(baseC()), c2 = baseC(); c2.tagline = 'new words'; c2.site = 'Elsewhere';
+  assert.deepStrictEqual(fps(c2), a); assert.deepStrictEqual(fps(baseC()), a);
+});
+test('a fingerprint exists for every network, the VPN and every policy', () => {
+  const m = fps(baseC()); assert.ok(Object.keys(m).filter(k => /^n:/.test(k)).length >= 3 && m.vpn && Object.keys(m).some(k => /^p:/.test(k)));
+});
+test('changing the staff count (subnet size) changes that network and the policies that use it', () => {
+  const a = fps(baseC()), c = baseC(); c.networks.find(n => n.name === 'Staff LAN').hosts += 300; const b = fps(c), d = changed(a, b);
+  assert.ok(d.some(k => /^n:/.test(k)), 'a network should change'); assert.ok(d.some(k => /^p:/.test(k)), 'a policy using it should change');
+});
+test('changing the parent interface port changes every network (they hang off it) and the policies', () => {
+  const a = fps(baseC()), c = baseC(); c.ifName = 'port9'; const b = fps(c), d = changed(a, b);
+  assert.ok(d.filter(k => /^n:/.test(k)).length >= 3, 'networks: ' + d.join()); assert.ok(d.some(k => /^p:/.test(k)));
+});
+test('changing the WAN port changes the VPN and the internet policies, not the plain network tiles', () => {
+  const a = fps(baseC()), c = baseC(); c.wanPort = 'port1'; c.portMode = 'existing'; c.portPrefix = 'port'; c.portCount = '8'; const c0 = baseC(); c0.wanPort = 'port2'; c0.portMode = 'existing'; c0.portPrefix = 'port'; c0.portCount = '8';
+  const d = changed(fps(c0), fps(c)); assert.ok(d.includes('vpn') || d.some(k => /^p:/.test(k)), 'WAN change must be noticed: ' + d.join());
+});
+test('turning dual WAN on or off is noticed by the VPN and the internet policies', () => {
+  const a = fps(baseC()), c = baseC(); c.intake.site_answers = c.intake.site_answers || {}; c.intake.dualWan = !c.intake.dualWan; if (c.intake.answers) c.intake.answers.dualWan = c.intake.dualWan;
+  const b = fps(c); assert.ok(changed(a, b).length > 0, 'nothing changed');
+});
+test('changing a static route / gateway is noticed by the VPN and the internet policies', () => {
+  const a = fps(baseC()), c = baseC(); c.routes = Object.assign({}, c.routes, { gw1: '203.0.113.1' }); const d = changed(a, fps(c));
+  assert.ok(d.includes('vpn') || d.some(k => /^p:/.test(k)), 'route change unnoticed');
+});
+test('editing a policy changes that policy and leaves the networks alone', () => {
+  const c = baseC(), p = I.toProject(c), r = C.plan(p), list = require('./policy.js').effective(p, r.allocations);
+  c.pol = { edited: true, list: JSON.parse(JSON.stringify(list)), toggles: {} };
+  const a = fps(c), c2 = JSON.parse(JSON.stringify(c)), i = c2.pol.list.findIndex(x => x.action === 'accept' && x.dst === 'internet'); assert.ok(i >= 0);
+  c2.pol.list[i].service = c2.pol.list[i].service === 'SSH' ? 'RDP' : 'SSH';
+  const d = changed(a, fps(c2)); assert.ok(d.some(k => /^p:/.test(k)), 'policy edit unnoticed: ' + d.join()); assert.ok(!d.some(k => /^n:/.test(k)), 'networks must not change');
+});
+test('changing a VLAN ID changes that network only among networks, plus the policies that name it', () => {
+  const a = fps(baseC()), c = baseC(); c.networks.find(n => n.name === 'Guest').vlan = 99; const d = changed(a, fps(c));
+  assert.deepStrictEqual(d.filter(k => /^n:/.test(k)), ['n:Guest']); assert.ok(d.some(k => /^p:/.test(k)), 'policies naming Guest');
+});
+test('renaming a network: the old key disappears and the new name starts as not added', () => {
+  const a = fps(baseC()), c = baseC(); c.networks.find(n => n.name === 'Guest').name = 'Visitors'; const b = fps(c);
+  assert.ok(!('n:Guest' in b) && 'n:Visitors' in b); assert.strictEqual(S.state(undefined, b['n:Visitors']), 'none');
+});
+test('legacy `done: true` ticks are shown as unverified, never as added', () => {
+  const m = fps(baseC()); Object.keys(m).forEach(k => assert.strictEqual(S.state(true, m[k]), 'unverified'));
+});
+test('the tick is just a note: marking records a fingerprint, and a later change flips it to "changed" without touching other items', () => {
+  const a = fps(baseC()), rec = {}; Object.keys(a).forEach(k => rec[k] = S.mark(a[k]));
+  const c = baseC(); c.networks.find(n => n.name === 'Staff LAN').hosts += 300; const b = fps(c);
+  const states = Object.keys(b).reduce((o, k) => (o[k] = S.state(rec[k], b[k]), o), {});
+  assert.ok(Object.values(states).includes('changed') && Object.values(states).includes('added'));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

@@ -74,9 +74,14 @@
   // "Added to FortiGate" ticks: stored on the client as done{key:true}. Keys are stable names (network name, 'vpn', policy name), not list positions, so they survive reordering.
   const doneKeyNet = k => k === '__vpn' ? 'vpn' : 'n:' + k;
   const doneKeyPol = p => 'p:' + Policy.policyName(p);
-  const isDone = k => !!(cur() && cur().done && cur().done[k]);
-  function setDone(k, on) { const c = cur(); if (!c.done) c.done = {}; if (on) c.done[k] = true; else delete c.done[k]; save(); }
-  const doneBox = k => `<label class="donelab" title="Tick when this is added to the FortiGate"><input type="checkbox" class="donechk" data-done="${esc(k)}"${isDone(k) ? ' checked' : ''}><span>Added to FortiGate</span></label>`;
+  // Fingerprints of what each item generates now (UX-01). Memoised on the plan object, which is rebuilt on every change.
+  let fpMemo = null, fpFor = null;
+  const nowPrints = () => { if (!result) return {}; if (fpFor !== result) { try { fpMemo = Status.prints(result, project()); } catch (e) { fpMemo = {}; } fpFor = result; } return fpMemo; };
+  const doneState = k => { const c = cur(); return Status.state(c && c.done && c.done[k], nowPrints()[k]); };
+  const isDone = k => doneState(k) !== 'none';
+  function setDone(k, on) { const c = cur(); if (!c.done) c.done = {}; if (on) c.done[k] = Status.mark(nowPrints()[k] || ''); else delete c.done[k]; save(); }
+  const stCls = k => { const st = doneState(k); return st === 'added' ? ' done' : st === 'changed' || st === 'unverified' ? ' stale' : ''; };
+  const doneBox = k => { const st = doneState(k); return `<label class="donelab st-${st}" title="${esc(Status.HINT[st])}"><input type="checkbox" class="donechk" data-done="${esc(k)}"${st === 'added' ? ' checked' : ''}><span>${esc(Status.LABEL[st])}</span></label>`; };
 
   // ---------- state ----------
   let result = null;
@@ -502,7 +507,7 @@
     document.addEventListener('input', e => {
       const t = e.target; if (!t.classList || !t.classList.contains('donechk')) return;
       const k = t.dataset.done; setDone(k, t.checked);
-      Array.from(document.querySelectorAll('.donechk')).forEach(b => { if (b.dataset.done === k) { b.checked = t.checked; const c = b.closest('.ncard'); if (c) c.classList.toggle('done', t.checked); } });
+      Array.from(document.querySelectorAll('.donechk')).forEach(b => { if (b.dataset.done === k) { b.checked = t.checked; const l = b.closest('.donelab'); if (l) { const st = doneState(k); l.className = 'donelab st-' + st; l.title = Status.HINT[st]; l.querySelector('span').textContent = Status.LABEL[st]; } const c = b.closest('.ncard'); if (c) { c.classList.toggle('done', t.checked); c.classList.remove('stale'); } } });
     });
   }
   function bindCopyIps() {
@@ -536,7 +541,7 @@
     return i < 0 ? null : Guide.iface(result, project(), i);
   }
   // Network cards are tiles; clicking one opens a modal with the full detail (built fresh each time).
-  const tile = (key, swatch, name, type, fields, off) => `<div class="ncard${off ? ' off' : ''}${isDone(doneKeyNet(key)) ? ' done' : ''}" style="--c:${swatch}" role="button" tabindex="0" aria-haspopup="dialog" data-name="${esc(key)}">
+  const tile = (key, swatch, name, type, fields, off) => `<div class="ncard${off ? ' off' : ''}${stCls(doneKeyNet(key))}" style="--c:${swatch}" role="button" tabindex="0" aria-haspopup="dialog" data-name="${esc(key)}">
         <div class="ncsum">
           <span class="nt"><span class="swatch" style="background:${swatch}"></span><b>${esc(name)}</b><span class="ntype">${esc(type)}</span><span class="chev" aria-hidden="true">›</span></span>
           <dl class="nf">${fields.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="mono">${v}</dd></div>`).join('')}</dl>
@@ -1052,7 +1057,7 @@
   function polTile(p, i, nets) {
     const deny = p.action === 'deny';
     const to = p.dst === 'internet' ? 'Internet' : p.dst === 'internal' ? 'All internal networks' : p.dst;
-    return `<div class="ncard ptile${deny ? ' deny' : ''}${polBad(p, nets) ? ' bad' : ''}${isDone(doneKeyPol(p)) ? ' done' : ''}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Policy ${i + 1}: ${esc(Policy.policyName(p))}" data-pol="${i}">
+    return `<div class="ncard ptile${deny ? ' deny' : ''}${polBad(p, nets) ? ' bad' : ''}${stCls(doneKeyPol(p))}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Policy ${i + 1}: ${esc(Policy.policyName(p))}" data-pol="${i}">
       <div class="plk"><button type="button" class="phandle" data-phandle aria-label="Drag to reorder policy ${i + 1}" title="Drag to reorder">&#8942;&#8942;</button><span class="swatch" style="background:${deny ? 'var(--bad)' : 'var(--ok)'}"></span><b class="ptitle">${esc(Policy.policyName(p))}</b>
         <span class="pflow">${esc(p.src)} &rarr; ${esc(to)}</span><span class="pchipsm">${polSvcs(p).map(x => `<span class="schip">${esc(x)}</span>`).join('')}</span>
         <span class="ntype ${deny ? 'pdeny' : 'pallow'}">${deny ? 'DENY' : 'ACCEPT'}</span>${doneBox(doneKeyPol(p))}<button type="button" class="pdelx" data-pdel aria-label="Delete policy ${i + 1}" title="Delete">&times;</button></div>
