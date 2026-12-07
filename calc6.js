@@ -1,9 +1,9 @@
 /* SubnetPal - IPv6 layer. Pure, no DOM. window.Calc6 / Node.
    IPv4 stays the source of truth. IPv6 adds one /64 per network, carved from a /48../56 site prefix. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Calc6 = factory();
-}(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./addrclass.js'));
+  else root.Calc6 = factory(root.AddrClass);
+}(typeof self !== 'undefined' ? self : this, function (AddrClass) {
   'use strict';
 
   const MAX = (1n << 128n) - 1n;
@@ -54,7 +54,7 @@
     if (prefix < 16 || prefix > 128) return { error: 'IPv6 prefix length must be between 16 and 128.' };
     const hostMask = (1n << BigInt(128 - prefix)) - 1n;
     const network = ip & ~hostMask & MAX;
-    return { prefix, network, hostMask, cidr: formatIp6(network) + '/' + prefix };
+    return { prefix, network, hostMask, cidr: formatIp6(network) + '/' + prefix, hostBits: network !== ip };
   }
 
   // Random ULA /48 (RFC 4193): fd + 40 random bits. rand() returns 0..1, injectable for tests.
@@ -67,11 +67,19 @@
   }
 
   // Check a site prefix. Needs room for subnet ids up to 0xff, so /56 or shorter, and at most /64.
+  // /48 to /56 is how SubnetPal carves one /64 per VLAN (a SubnetPal design limit, not an IPv6 rule). The IANA special-purpose registries decide
+  // what is usable (NET-01 / IPV6-01): the whole prefix is checked. Returns { error } or the prefix with .warnings (strings).
   function validatePrefix(text) {
     const p = parsePrefix6(text);
     if (p.error) return p;
-    if (p.prefix > 56) return { error: 'Use a /56 or shorter site prefix (a /48 is typical). A /64 per network needs room for the subnet ids.' };
+    if (p.hostBits) return { error: `The prefix ${String(text).trim()} has host bits set, so it is not on a network boundary. Use ${p.cidr}.` };
+    if (p.prefix > 56) return { error: 'Use a /56 or shorter site prefix (SubnetPal gives each network its own /64 and needs room for the subnet ids; a /48 is typical). This is a SubnetPal limit, not an IPv6 rule.' };
     if (p.prefix < 16) return { error: 'IPv6 prefix too short.' };
+    const cl = AddrClass.classify6(p.network, p.network | p.hostMask);
+    const bad = cl.messages.filter(m => m.level === 'error');
+    if (bad.length) return { error: `The site prefix ${p.cidr} cannot be used for a network plan: ${bad[0].text}` };
+    p.warnings = cl.messages.filter(m => m.level === 'warn').map(m => `IPv6 site prefix ${p.cidr}: ${m.text}`);
+    if (p.prefix < 48) p.warnings.push(`IPv6 site prefix ${p.cidr} is shorter than a typical site allocation (/48 to /56). Confirm it is this site's own block.`);
     return p;
   }
 
@@ -84,6 +92,7 @@
     if (!v6 || !v6.enabled) return out;
     const sp = validatePrefix(v6.prefix);
     if (sp.error) { result.v6Error = sp.error; out.push(sp.error); return out; }
+    (sp.warnings || []).forEach(w => out.push(w));
     result.v6 = { cidr: sp.cidr, prefix: sp.prefix, network: formatIp6(sp.network), kind: ulaOrGua(sp.network) };
     const used = new Set();
     const ids = new Map();

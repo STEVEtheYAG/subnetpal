@@ -492,7 +492,8 @@ test('IPv6 parse/format round trip and compression', () => {
   ['', 'g::1', '1:2:3', '1::2::3', ':::', '12345::1'].forEach(b => assert.strictEqual(C6.parseIp6(b), null, b));
 });
 test('IPv6 prefix validation', () => {
-  assert.strictEqual(C6.validatePrefix('2001:db8:1:ff::/48').cidr, '2001:db8:1::/48');
+  assert.strictEqual(C6.validatePrefix('2001:db8:1::/48').cidr, '2001:db8:1::/48');
+  assert.ok(C6.validatePrefix('2001:db8:1:ff::/48').error, 'host bits set: an error like IPv4 (changed 7 Dec 2026: it used to be masked silently)');
   assert.ok(C6.validatePrefix('2001:db8::/64').error, '/64 has no room for subnets');
   assert.ok(C6.validatePrefix('nonsense').error);
   assert.ok(C6.validatePrefix('2001:db8::').error);
@@ -595,10 +596,11 @@ test('vlan24 fallback to packed with a note: parent too small / existing range i
   const hit = v24({ staff: 20 }, {}, c => { c.parent = '10.60.0.0/16'; c.parentAuto = false; c.intake.existing = '10.60.20.0/24'; });
   assert.strictEqual(hit.r.style, 'packed'); assert.ok(/VLAN 20/.test(hit.r.styleNote) && /existing range/.test(hit.r.styleNote));
   const dup = v24({ staff: 20, guest: 5 }, { guest: true }, c => { c.networks.find(n => n.name === 'Guest').vlan = 20; });
-  assert.strictEqual(dup.r.style, 'packed'); assert.ok(/VLAN 20 is used by more than one/.test(dup.r.styleNote));
+  // 7 Dec 2026 (NET-02, reviewer decision): a duplicate VLAN ID on one parent is now a validation error, not a quiet fallback to packed addressing.
+  assert.strictEqual(dup.r.ok, false); assert.ok(dup.r.errors.some(e => /VLAN 20 is already used/.test(e.msg)));
   const big = v24({ staff: 400 });
   assert.strictEqual(big.r.style, 'packed'); assert.ok(/needs more than a \/24/.test(big.r.styleNote));
-  [small, hit, dup, big].forEach(x => assert.strictEqual(C.findOverlaps(x.r.allocations).length, 0));
+  [small, hit, big].forEach(x => assert.strictEqual(C.findOverlaps(x.r.allocations).length, 0));
 });
 test('vlan24 keeps the existing-range rules: auto parent avoids existing ranges, plan still valid', () => {
   const c = withCounts({ staff: 20 }, {}, 'none', '10.20.0.0/16\n10.21.0.0/16'), r = C.plan(I.toProject(c));
@@ -831,7 +833,7 @@ test('IPsec remote access CLI: pool, split tunnel, matching policy, placeholders
   assert.ok(/set member "SP_Staff_LAN" "SP_Servers"/.test(f) && /set srcintf "SP_VPN"[\s\S]*set dstintf "Staff_LAN_V\d+"/.test(f) && /set dstintf "Servers_V\d+"/.test(f));
   assert.ok(f.includes('PSK_CHANGE_ME') && f.includes('set authusrgrp "RemoteStaff"') && f.includes(F.FORTI_NOTE));
   // Bob's guide: IKE version not forced, DH 20/21, narrow services, group in the policy, NAT off, all sessions logged
-  assert.ok(!/ike-version/.test(f.replace(/^#.*$/gm, '')) && f.includes('set dhgrp 20 21') && f.includes('set service "SMB" "HTTPS" "RDP"') && !f.includes('set service "ALL"'));
+  assert.ok(/set ike-version 2\n/.test(f) && /set eap enable/.test(f) && !/xauthtype/.test(f) && f.includes('set dhgrp 20 21') && f.includes('set service "SMB" "HTTPS" "RDP"') && !f.includes('set service "ALL"'));
   assert.ok(f.includes('set groups "RemoteStaff"') && f.includes('set nat disable') && f.includes('set logtraffic all') && f.includes('RemoteStaff-to-Servers'));
   assert.strictEqual(F.toRemoteFortiOSRaw(remoteClient('5', c => { c.intake.remote.on = false; }).r, remoteClient('5', c => { c.intake.remote.on = false; }).p), '');
 });
@@ -1121,11 +1123,11 @@ test('industry presets adjust the defaults: school blocks social media, clinic b
   const fo = F.toFortiOSRaw(office.r, office.p, 'port5');
   assert.ok(/set category 37\s+set action warning/.test(fo));                                                                       // office staff: social media only warns (IoT and servers still block it)
 });
-test('FortiOS: profiles are exported with every category id marked unverified, shared when identical, attached to accept policies only', () => {
+test('FortiOS: profiles are exported with every category id exported with their names, shared when identical, attached to accept policies only', () => {
   const { r, p } = webClient({});
   const f = F.toFortiOSRaw(r, p, 'port5');
   assert.ok(/config webfilter profile[\s\S]*edit "SP_Web_1"[\s\S]*config ftgd-wf[\s\S]*config filters[\s\S]*set category 26\s+set action block/.test(f));
-  assert.ok(/UNVERIFIED/.test(f) && /26 Malicious Websites/.test(f) && /Botnets: Not a web category/.test(f));
+  assert.ok(/Fortinet publishes/.test(f) && /26 Malicious Websites/.test(f) && /Botnets: Not a web category/.test(f));
   assert.ok(/set category 37\s+set action warning/.test(f));                                      // office staff: Productivity warns
   const pol = f.slice(f.indexOf('config firewall policy\n'));
   assert.ok(/set name "SP_Staff_LAN_to_internet"[\s\S]*?set utm-status enable[\s\S]*?set ssl-ssh-profile "certificate-inspection"[\s\S]*?set webfilter-profile "SP_Web_\d+"/.test(pol));
@@ -1230,7 +1232,7 @@ test('demos run end to end: plan, diagram, policies, web filters, exports, repor
   I.DEMO_KEYS.forEach(k => {
     const d = demo(k), { r, p } = d;
     const f = F.toFortiOSRaw(r, p, 'port5'); assert.ok(!/# Skipped/.test(f), k); assert.ok(f.includes(F.FORTI_NOTE) && /PLACEHOLDER: "port5"/.test(f));
-    assert.ok(/config webfilter profile/.test(f) && /UNVERIFIED/.test(f) && /set name "SP_Final_deny"/.test(f), k);
+    assert.ok(/config webfilter profile/.test(f) && /Fortinet publishes/.test(f) && /set name "SP_Final_deny"/.test(f), k);
     const names = [...f.matchAll(/set name "(SP_[^"]{1,35})"/g)].map(m => m[1]); assert.strictEqual(new Set(names).size, names.length, k + ' duplicate names');
     assert.ok(F.toCSV(r, p).split('\n').length > r.allocations.length && F.toText(r, p).length > 100 && F.toHandoverDoc(r, p).includes('Site profile'), k);
     assert.ok(F.toPolicyFortiOSRaw(r, p, 'port5').includes('config firewall policy'));
@@ -1294,7 +1296,7 @@ test('contract: a realistic contract gives the right fields, each with its sourc
   assert.deepStrictEqual([v.name, v.site, v.staff, v.guest, v.iot, v.iotCount, v.printers, v.printersCount, v.remote, v.remoteCount, v.serversWhere, v.pos, v.voice, v.voip, v.voiceCount, v.industry, v.dualWan],
     ['Brightwell Accountants Ltd', '14 Station Road, Reading, RG1 4BE', 25, true, true, 6, true, 3, true, 5, 'cloud', false, true, 'hosted', 25, 'office', true]);
   assert.ok(/fibre/.test(v.internetType) && /300\/300 Mbps/.test(v.internetType));
-  r.fields.forEach(f => { assert.ok(['high', 'medium', 'low'].includes(f.conf), f.key); assert.ok(f.snippet && f.snippet.length <= 260, f.key + ' snippet'); assert.ok(f.snippet.includes(f.hit), f.key + ' hit inside snippet'); assert.strictEqual(f.checked, f.conf !== 'low', f.key); });
+  r.fields.forEach(f => { assert.ok(['high', 'medium', 'low'].includes(f.conf), f.key); assert.ok(f.snippet && f.snippet.length <= 260, f.key + ' snippet'); assert.ok(f.snippet.includes(f.hit), f.key + ' hit inside snippet'); assert.ok(['stated', 'inferred', 'conflict'].includes(f.status), f.key); assert.strictEqual(f.checked, f.status === 'stated', f.key); });   // BRIEF-01/02: only Stated is pre-ticked
   assert.strictEqual(xf(ACC_TEXT, 'name').conf, 'high'); assert.strictEqual(xf(ACC_TEXT, 'staff').conf, 'medium');    // "approximately 25" is flagged
   assert.ok(/approximate/.test(xf(ACC_TEXT, 'staff').note) && /25 staff/.test(xf(ACC_TEXT, 'staff').snippet));
   assert.ok(/no on-site servers/.test(xf(ACC_TEXT, 'serversWhere').snippet) && xf(ACC_TEXT, 'serversWhere').conf === 'high');
@@ -1356,7 +1358,7 @@ test('contract: values from the review screen are validated before they are used
 });
 test('contract: applying fills the intake from confirmed fields only, then the plan, policies and exports follow', () => {
   const c = I.newClient('x'); c.intake.counts.staff = 7; c.intake.req.guest = false; c.name = 'Old name';
-  const items = K.extract(ACC_TEXT).fields.filter(f => f.checked).map(f => ({ key: f.key, value: f.value }));
+  const items = K.extract(ACC_TEXT).fields.filter(f => f.checked || f.key === 'industry').map(f => ({ key: f.key, value: f.value }));   // industry is Inferred: the user ticks it
   const done = K.apply(c, items); I.applyIntake(c);
   assert.ok(done.length === items.length && done.some(x => x === 'Staff: 25'));
   assert.deepStrictEqual([c.name, c.site, c.intake.counts.staff, c.intake.req.guest, c.intake.req.printers, c.intake.counts.printers, c.intake.req.iot, c.intake.counts.iot, c.intake.remote.on, c.intake.remote.count, c.intake.serversWhere, c.intake.voip, c.intake.req.voice, c.intake.counts.voice, c.intake.industry, c.intake.dualWan, c.intake.req.pos],
@@ -1399,7 +1401,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v70'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v80'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1451,7 +1453,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v70/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v80/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
@@ -1581,12 +1583,12 @@ test('guide: VPN card is Bob\'s 10-step checklist with the plan values, computed
   assert.ok(/12\+ random/.test(cv('Pre-shared key').v) && !/PSK_CHANGE_ME/.test(JSON.stringify(v.computed)), 'the key is never stored or shown');
   assert.strictEqual(cv('Local subnets').v, pool.reach.map(n => r.allocations.find(a => a.name === n).cidr).join(', '));
   assert.strictEqual(rowOf('Enable IPv4 split tunnel').v, 'On'); assert.strictEqual(rowOf('Template').v, 'FortiClient remote access');
-  assert.ok(/DES, 3DES, MD5, SHA1/.test(rowOf('Phase 1 proposal').v) && rowOf('Diffie-Hellman groups').v === '20, 21' && /Leave what the wizard chose/.test(rowOf('IKE version').v));
+  assert.ok(/DES, 3DES, MD5, SHA1/.test(rowOf('Phase 1 proposal').v) && rowOf('Diffie-Hellman groups').v === '20, 21' && /2 \(IKEv2\), EAP on/.test(rowOf('IKE version').v));   // VPN-01: IKEv2 + EAP per Fortinet's 7.4/7.6 FortiClient examples
   assert.strictEqual(rowOf('Log allowed traffic').v, 'All sessions'); assert.strictEqual(rowOf('Action / NAT').v, 'ACCEPT / NAT off');
   assert.strictEqual(v.table.rows.length, 6); assert.ok(v.table.rows.find(x => x.k === 'Logs recorded').approx);
   assert.strictEqual(v.mistakes.length, 6);
   ['SP_VPN', 'aes256-sha256', 'RemoteStaff', 'PSK_CHANGE_ME', 'set dhgrp 20 21', 'set ipv4-start-ip ' + pool.first].forEach(t => assert.ok(v.cli.includes(t), t));
-  assert.ok(!/set ike-version/.test(v.cli) && v.cliNotes.includes(F.FORTI_NOTE) && !/unverified/.test(v.note));
+  assert.ok(/set ike-version 2/.test(v.cli) && v.cliNotes.includes(F.FORTI_NOTE) && !/unverified/.test(v.note));
 });
 test('guide: tunnel name is at most 13 characters with no spaces', () => {
   assert.strictEqual(G.tunnelName({ name: 'Halden Legal' }), 'Halden-FCT'); assert.strictEqual(G.tunnelName({}), 'SP-FCT');
@@ -1678,10 +1680,10 @@ test('Bob review: lock-out warning in every CLI and the parent port flows throug
   const ix = fs.readFileSync('index.html', 'utf8');
   assert.ok(ix.includes('Parent port') && ix.includes('Never use the port you are managing') && ix.includes('Pre-flight checklist') && ix.includes('policies 1000+') && ix.includes('rollback'));
 });
-test('Bob review: remote CLI is consistent (IKEv1 + XAuth, no IKEv2 wording) and gives clients DNS', () => {
+test('VPN-01: remote CLI is consistent (IKEv2 + EAP, no XAuth wording, marked unverified) and gives clients DNS', () => {
   const { r, p } = demo('accountancy');
-  assert.ok(!/IKEv2 dial-up/.test(fs.readFileSync('index.html', 'utf8')) && !/IKEv2 dial-up/.test(fs.readFileSync('README.md', 'utf8')));
-  let t = F.toRemoteFortiOSRaw(r, p, ''); assert.ok(/CONFIRM ON THE VM/.test(t) && /# set ipv4-dns-server1/.test(t));
+  assert.ok(!/XAuth \+ pre-shared/.test(fs.readFileSync('index.html', 'utf8')) && /id="vpnunverified"/.test(fs.readFileSync('index.html', 'utf8')));
+  let t = F.toRemoteFortiOSRaw(r, p, ''); assert.ok(/UNVERIFIED/.test(t) && !/xauth/i.test(t.replace(/^#.*$/gm, '')) && /# set ipv4-dns-server1/.test(t));
   const q = JSON.parse(JSON.stringify(p)), srv = r.allocations.find(a => /server/i.test(a.name)) || r.allocations[0];
   q.dhcpDns = {}; r.allocations.forEach(a => { q.dhcpDns[a.name] = { server: '10.9.9.9', domain: 'corp.example.com' }; });
   t = F.toRemoteFortiOSRaw(r, q, ''); assert.ok(t.includes('set ipv4-dns-server1 10.9.9.9') && t.includes('set domain "corp.example.com"'));
@@ -2095,14 +2097,14 @@ test('suggested static routes: default + blackhole, gateway needed, ticks overri
   assert.ok(!F.toPolicyFortiOS(r, I.toProject(c), 'port5').includes('config router static'));
   c.routes.sel = { def1: false, bh: false }; assert.ok(F.routesNotes(r, I.toProject(c)).includes('No static routes are ticked') && !F.toRoutesFortiOS(r, I.toProject(c)).includes('config'));
   assert.ok(!F.toFortiOS(r, I.toProject(c), 'port5').includes('config router static'));
-  // dual WAN adds a backup with a higher distance and the SD-WAN warning
+  // dual WAN (FGT-01): one default route to the SD-WAN zone replaces the two per-port routes
   c.intake.dualWan = true; c.routes = { gw1: '203.0.113.1', gw2: '198.51.100.1' };
-  rs = Rt.suggest(r, I.toProject(c)); assert.deepStrictEqual(rs.map(x => x.id), ['def1', 'def2', 'bh']);
+  rs = Rt.suggest(r, I.toProject(c)); assert.deepStrictEqual(rs.map(x => x.id), ['sdwan', 'bh']);
   t = F.toRoutesFortiOS(r, I.toProject(c));
-  assert.ok(t.includes('set device "port2"') && t.includes('edit 102') && t.includes('set distance 20') && F.routesNotes(r, I.toProject(c)).includes('SD-WAN') && !t.includes('SD-WAN'));
+  assert.ok(t.includes('set sdwan-zone "virtual-wan-link"') && !t.includes('edit 102') && !/set device "port[12]"/.test(t) && F.routesNotes(r, I.toProject(c)).includes('SD-WAN'));
   // handover doc lists ticked routes
   assert.ok(F.toHandoverDoc(r, I.toProject(c)).includes('## 7. Static routes') && F.toHandoverHTML(r, I.toProject(c)).includes('7. Static routes'));
-  c.routes.sel = { def1: false, def2: false, bh: false }; assert.ok(!F.toHandoverDoc(r, I.toProject(c)).includes('Static routes'));
+  c.routes.sel = { sdwan: false, bh: false }; assert.ok(!F.toHandoverDoc(r, I.toProject(c)).includes('Static routes'));
 });
 test('suggested static routes: VPN pool blackhole only when the pool is outside the office block', () => {
   const Rt = require('./routes.js');

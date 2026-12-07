@@ -84,7 +84,7 @@
 
   // Interfaces with their subnet and role, WAN names, the management subnet.
   function ctx(tree) {
-    const ifs = list(tree, 'system interface').map(e => ({ e, name: e.id, role: one(e, 'role'), type: one(e, 'type'), c: cidr(e.set.ip), mode: one(e, 'mode'), access: e.set.allowaccess || [] }));
+    const ifs = list(tree, 'system interface').map(e => ({ e, name: e.id, role: one(e, 'role'), type: one(e, 'type'), vlan: one(e, 'type') === 'vlan' || (!one(e, 'type') && !!one(e, 'vlanid')), c: cidr(e.set.ip), rawIp: e.set.ip || null, mode: one(e, 'mode'), access: e.set.allowaccess || [] }));
     ifs.forEach(i => { if (i.c && i.c.ip === 0 && i.c.len === 0) i.c = null; });
     const tunnels = list(tree, 'vpn ipsec phase1-interface').map(e => e.id);
     const wans = ifs.filter(i => i.role === 'wan').map(i => i.name);
@@ -101,6 +101,9 @@
     const svc = {}; list(tree, 'firewall service custom').forEach(e => { svc[e.id] = e; });
     const sgrp = {}; list(tree, 'firewall service group').forEach(e => { sgrp[e.id] = e.set.member || []; });
     const zones = {}; list(tree, 'system zone').forEach(e => { zones[e.id] = e.set.interface || []; });
+    // SD-WAN zones (FGT-01): members name their zone; "virtual-wan-link" exists by default once SD-WAN is configured. A zone of WAN members counts as WAN.
+    const sdw = tree['system sdwan'], sdm = (sdw && sdw.sub && sdw.sub.members && sdw.sub.members.list) || [];
+    if (sdw) { zones['virtual-wan-link'] = zones['virtual-wan-link'] || []; sdm.forEach(m => { const z = one(m, 'zone') || 'virtual-wan-link', i = one(m, 'interface'); (zones[z] = zones[z] || []); if (i && zones[z].indexOf(i) < 0) zones[z].push(i); if (i && wans.indexOf(z) < 0 && wans.indexOf(i) >= 0) wans.push(z); }); }
     return { ifs, wans, tunnels, admins, trust, isMgmt, addr, grp, addr6, grp6, svc, sgrp, zones, byIf: n => ifs.find(i => i.name === n) };
   }
   // Ranges an address (or group) covers; null = unknown (fqdn, geo, missing).
@@ -152,18 +155,22 @@
   const RULES = {};
 
   RULES.interfaces = (tree, x, add, pass) => {
-    const vlans = x.ifs.filter(i => i.type === 'vlan');
+    const vlans = x.ifs.filter(i => i.vlan), physMiss = {};
     const longN = x.ifs.filter(i => i.name.length > 15 && i.name.indexOf('.') < 0);               // built-ins like fortinet.mesh.root are exempt
     longN.forEach(i => add('High', `Interface name "${i.name}" is ${i.name.length} characters`, 'FortiOS interface names are 15 characters at most, so this line fails on a real FortiGate.', `config system interface\n    rename ${qq(i.name)} to ${qq(i.name.slice(0, 15))}\nend`, i.name));
     if (!longN.length) pass('Interface names are 15 characters or less');
     vlans.forEach(i => {
       if (!one(i.e, 'vlanid')) add('High', `VLAN "${i.name}" has no VLAN ID`, 'A VLAN interface needs a VLAN ID that matches the switch.', `config system interface\n    edit ${qq(i.name)}\n        set vlanid <id>\n    next\nend`, i.name);
       const par = one(i.e, 'interface');
-      if (!par || !x.byIf(par)) add('High', `VLAN "${i.name}" has no parent port`, par ? `Its parent "${par}" does not exist.` : 'A VLAN rides on a physical (trunk) port.', `config system interface\n    edit ${qq(i.name)}\n        set interface "port<n>"\n    next\nend`, i.name);
+      if (par && !x.byIf(par) && PHYS.test(par)) { (physMiss[par] = physMiss[par] || []).push(i.name); }
+      else if (!par || !x.byIf(par)) add('High', `VLAN "${i.name}" has no parent port`, par ? `Its parent "${par}" does not exist.` : 'A VLAN rides on a physical (trunk) port.', `config system interface\n    edit ${qq(i.name)}\n        set interface "port<n>"\n    next\nend`, i.name);
     });
+    Object.keys(physMiss).forEach(par => add('Low', `Parent port "${par}" is not in this config (${physMiss[par].length} VLAN${physMiss[par].length > 1 ? 's' : ''} use it)`, 'Fine if it is a physical port on the device and this is a partial paste. If you pasted a full backup, the name is wrong.', '', physMiss[par].join(', '), 'uncertain'));
     // Same VLAN ID twice on one parent
     const seenV = {};
     vlans.forEach(i => { const k = one(i.e, 'interface') + '/' + one(i.e, 'vlanid'); if (one(i.e, 'vlanid')) { if (seenV[k]) add('High', `VLAN ID ${one(i.e, 'vlanid')} is used twice on ${one(i.e, 'interface')}`, `"${seenV[k]}" and "${i.name}" clash, and FortiOS refuses the second one.`, '', i.name); else seenV[k] = i.name; } });
+    // A netmask that is not a run of 1s then 0s is rejected by FortiOS; cidr() would silently skip it.
+    x.ifs.forEach(i => { const v = i.rawIp; if (v && v.length >= 2 && ip2n(v[0]) !== null && maskLen(v[1]) === null) add('High', `Interface "${i.name}" has an invalid netmask ${v[1]}`, 'A netmask is a block of 1s then a block of 0s (255.255.255.0). This one has a gap, so the address cannot be saved.', `config system interface\n    edit ${qq(i.name)}\n        set ip ${v[0]} 255.255.255.0\n    next\nend`, i.name); });
     // Overlapping subnets
     const withIp = x.ifs.filter(i => i.c);
     let overlap = false;
@@ -193,6 +200,7 @@
       if (!i.c) return;
       const gw = ip2n(one(d, 'default-gateway'));
       if (gw !== null && gw !== i.c.ip) add('Medium', `DHCP on "${ifn}" hands out gateway ${one(d, 'default-gateway')}`, `The interface IP is ${n2ip(i.c.ip)}, so clients would send traffic to the wrong gateway.`, `config system dhcp server\n    edit ${d.id}\n        set default-gateway ${n2ip(i.c.ip)}\n    next\nend`, 'dhcp ' + d.id);
+      if (one(d, 'netmask') && maskLen(one(d, 'netmask')) === null) add('High', `DHCP on "${ifn}" has an invalid netmask ${one(d, 'netmask')}`, 'A netmask is a block of 1s then a block of 0s.', '', 'dhcp ' + d.id);
       const nm = maskLen(one(d, 'netmask'));
       if (nm !== null && nm !== i.c.len) add('Medium', `DHCP netmask on "${ifn}" is /${nm}`, `The interface is /${i.c.len}.`, `config system dhcp server\n    edit ${d.id}\n        set netmask ${lenMask(i.c.len)}\n    next\nend`, 'dhcp ' + d.id);
       const rg = d.sub['ip-range'] ? d.sub['ip-range'].list : [];
@@ -200,7 +208,8 @@
       rg.forEach(r => {
         const s = ip2n(one(r, 'start-ip')), e = ip2n(one(r, 'end-ip'));
         if (s === null || e === null) return;
-        if (s < i.c.start || e > i.c.end) add('High', `DHCP range on "${ifn}" is outside ${fmt(i.c)}`, `${one(r, 'start-ip')} to ${one(r, 'end-ip')} does not fit the interface subnet.`, '', 'dhcp ' + d.id);
+        if (s > e) add('High', `DHCP range on "${ifn}" starts after it ends`, `${one(r, 'start-ip')} is above ${one(r, 'end-ip')}.`, '', 'dhcp ' + d.id);
+        else if (s < i.c.start || s > i.c.end || e < i.c.start || e > i.c.end) add('High', `DHCP range on "${ifn}" is outside ${fmt(i.c)}`, `${one(r, 'start-ip')} to ${one(r, 'end-ip')} does not fit the interface subnet.`, '', 'dhcp ' + d.id);
         else if (i.c.ip >= s && i.c.ip <= e) add('High', `DHCP range on "${ifn}" includes the gateway ${n2ip(i.c.ip)}`, 'A client could be given the firewall\'s own address.', '', 'dhcp ' + d.id);
       });
     });
@@ -341,7 +350,8 @@
     const seen = {};
     let refs = true;
     rt.forEach(r => {
-      const bh = one(r, 'blackhole') === 'enable', d = one(r, 'device'), gw = ip2n(one(r, 'gateway'));
+      const bh = one(r, 'blackhole') === 'enable', d = one(r, 'device'), gw = ip2n(one(r, 'gateway')), zn = one(r, 'sdwan-zone');
+      if (zn) { if (!x.zones[zn]) { refs = false; add('High', `Route ${r.id} uses SD-WAN zone "${zn}" that has no members`, 'Add the WAN ports as SD-WAN members first (config system sdwan).', '', r.id); } return; }   // FGT-01: zone routes use member gateways
       if (!bh && d && !x.byIf(d) && x.tunnels.indexOf(d) < 0) { refs = false; add('High', `Route ${r.id} uses interface "${d}" that does not exist`, '', '', r.id); }
       if (!bh && !d) { refs = false; add('High', `Route ${r.id} has no interface`, 'A static route needs a device (and a gateway unless it is a tunnel).', '', r.id); }
       if (!bh && d && (gw === null || gw === 0) && x.tunnels.indexOf(d) < 0 && !(x.byIf(d) && x.byIf(d).mode === 'dhcp')) { refs = false; add('Medium', `Route ${r.id} has no gateway`, 'Only tunnel and point-to-point routes work without a next hop.', `config router static\n    edit ${r.id}\n        set gateway <next hop>\n    next\nend`, r.id); }
@@ -414,6 +424,19 @@
     else if (x.wans.length) pass('No admin access on WAN');
   };
 
+  // ---------- finding kinds (BOB-01) ----------
+  // error          = the config is wrong whatever the design (broken reference, impossible value, duplicate ID). Confidence High.
+  // recommendation = a security or design opinion; the config still works. Confidence Medium.
+  // uncertain      = this checker cannot be sure (it does not know the command, or the answer depends on the site). Confidence Low.
+  // Severity (how bad if true) and confidence (how sure we are it is true) are separate: a High-severity recommendation is still an opinion.
+  const KINDS = { error: 'Deterministic error', recommendation: 'Security / design recommendation', uncertain: 'Uncertain / unverified' };
+  const CONF = { error: 'High', recommendation: 'Medium', uncertain: 'Low' };
+  const ERR = /characters$|has no VLAN ID|has no parent port|^VLAN ID .* (twice|more than once|is used)|overlap$|is outside |includes the gateway|has no address range|points at missing|starts after it ends|host bits set|lists missing|does not exist|has no ports|is used twice|^Two policies are called|is hidden by|invalid netmask|has no interface$|^Phase 2 .* missing phase 1|^No firewall policies|same subnet$|^IP address .* used on|has no .* range/i;
+  // Top-level groups this checker has seen in FortiOS 7.x/8.0 backups. A name outside this list is "uncertain", never "invalid".
+  const TOP = ['system', 'firewall', 'router', 'vpn', 'user', 'log', 'webfilter', 'antivirus', 'ips', 'application', 'dnsfilter', 'emailfilter', 'file-filter', 'videofilter', 'voip', 'dlp', 'waf', 'icap', 'wireless-controller', 'switch-controller', 'endpoint-control', 'report', 'certificate', 'authentication', 'ztna', 'wanopt', 'web-proxy', 'extension-controller', 'casb', 'nsx', 'sctp-filter', 'telemetry-controller', 'automation', 'alertemail', 'diameter-filter', 'dpdk', 'ftp-proxy', 'gtp', 'hardware', 'monitoring', 'netflow', 'sctp-filter', 'spamfilter', 'ssh-filter', 'ssl', 'ssl-ssh-profile', 'switch', 'wireless', 'vpn.ssl', 'rule', 'fortiview', 'fabric', 'forticlient', 'load-balance', 'router.static'];
+  const PHYS = /^(port|wan|lan|internal|dmz|mgmt|ha|fortilink|x|npu)\d*$/i;
+  function classify(title) { return ERR.test(title) ? 'error' : 'recommendation'; }
+
   // ---------- run ----------
   const SEV = { High: 0, Medium: 1, Low: 2 };
   function check(text, id) {
@@ -421,10 +444,14 @@
     const ids = id && id !== 'all' ? [id] : SECTIONS.map(s => s.id);
     const out = { findings: [], passed: [], counts: { High: 0, Medium: 0, Low: 0 } };
     ids.forEach(sid => {
-      const add = (sev, title, why, fix, at) => { out.findings.push({ section: sid, sev, title, why: why || '', fix: fix || '', at: at === undefined ? '' : String(at) }); out.counts[sev]++; };
+      const add = (sev, title, why, fix, at, kind) => { const k = kind || classify(title); out.findings.push({ section: sid, sev, kind: k, confidence: CONF[k], title, why: why || '', fix: fix || '', at: at === undefined ? '' : String(at) }); out.counts[sev]++; };
       const pass = t => out.passed.push({ section: sid, title: t });
       if (RULES[sid]) RULES[sid](tree, x, add, pass);
     });
+    if (!id || id === 'all') {
+      const seenTop = {};
+      Object.keys(tree).forEach(path => { const top = path.split(' ')[0]; if (top && TOP.indexOf(top) < 0 && !seenTop[top]) { seenTop[top] = 1; out.findings.push({ section: 'general', sev: 'Low', kind: 'uncertain', confidence: CONF.uncertain, title: `"config ${top}" is not a command group this checker knows`, why: 'It may be a typo, or a FortiOS feature newer than this checker. This is not a claim that FortiOS rejects it: run "config ?" on the FortiGate to confirm.', fix: '', at: top }); out.counts.Low++; } });
+    }
     out.findings.sort((a, b) => SEV[a.sev] - SEV[b.sev]);
     return out;
   }
@@ -440,7 +467,7 @@
     return out.join('\n');
   }
   function ifSummary(x) {
-    return x.ifs.filter(i => i.c || i.role === 'wan' || i.type === 'vlan').map(i => `${i.name}  role ${i.role || '-'}  ${i.c ? fmt(i.c) + ' (gw ' + n2ip(i.c.ip) + ')' : i.mode || '-'}  access ${i.access.join(' ') || '-'}`).join('\n');
+    return x.ifs.filter(i => i.c || i.role === 'wan' || i.vlan).map(i => `${i.name}  role ${i.role || '-'}  ${i.c ? fmt(i.c) + ' (gw ' + n2ip(i.c.ip) + ')' : i.mode || '-'}  access ${i.access.join(' ') || '-'}`).join('\n');
   }
   const ASK = {
     interfaces: 'interfaces, VLANs (names 15 chars max, IDs, parent port), zones, DHCP scopes and admin access per interface',
@@ -471,6 +498,6 @@
     return `Bob, check my ${s.short.toLowerCase()} only, from a FortiGate built with SubnetPal${client ? ` for client "${client}"` : ''} (FortiOS 8.0.2 practice mock, SubnetPal Lab). Look at ${ASK[id]}. List issues by severity (High, Medium, Low), each with the fix as FortiOS CLI. Tell me if any of SubnetPal's offline findings below are wrong.\n\nSubnetPal offline checks found:\n${found}\n\nInterfaces for context (name, role, subnet, admin access):\n${ifSummary(x)}\n\n${cfg.join('\n') || '(this section is empty in the config)'}\n`;
   }
 
-  const BobCheck = { parse, check, prompt, block, SECTIONS, tokens, cidr };
+  const BobCheck = { parse, check, prompt, block, SECTIONS, tokens, cidr, KINDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = BobCheck; else root.BobCheck = BobCheck;
 })(this);

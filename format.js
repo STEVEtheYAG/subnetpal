@@ -15,7 +15,12 @@
 
   const rng = (a, b) => (a && b ? `${a} - ${b}` : '');
   const usable = a => (a.prefix === 32 ? a.firstUsable : rng(a.firstUsable, a.lastUsable));
-  const csvCell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  // SEC-02 (7 Dec audit): a cell that starts with = + - @ tab or CR is run as a formula by Excel/Sheets, so it gets a leading apostrophe. Plain numbers are left alone.
+  const csvCell = v => {
+    let s = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
   const mdCell = v => String(v == null ? '' : v).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -80,7 +85,13 @@
   }
 
   // ---------- FortiOS ----------
-  const q = s => '"' + String(s).replace(/"/g, '') + '"';
+  // SEC-01 (7 Dec audit): user text must never change the shape of a CLI command. Control characters (a newline would start a new command, even inside a "#" note) become a space;
+  // quotes, backslashes and "?" (help key when pasted into the console) are dropped from quoted values.
+  const CTRL = /[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g;
+  const clean = s => String(s == null ? '' : s).replace(CTRL, ' ');
+  const q = s => '"' + clean(s).replace(/["\\?]/g, '') + '"';
+  // Deep copy with every string cleaned. The CLI builders start from this, so no field (name, note, site, policy text...) can inject a line.
+  const scrub = v => typeof v === 'string' ? clean(v) : Array.isArray(v) ? v.map(scrub) : v && typeof v === 'object' ? Object.keys(v).reduce((o, k) => { o[k] = scrub(v[k]); return o; }, {}) : v;
   const fname = s => String(s).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   const sanitizeIf = s => String(s).replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 15);
 
@@ -154,7 +165,7 @@
       if (p.app) { e.app = 'SP_App_' + (apps.length + 1); apps.push({ name: e.app, a: p.app }); }
     });
     if (webs.length) {
-      L.push('', '# Website filtering. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. FortiGuard category IDs are UNVERIFIED (from memory). SAFER: build the profile in the GUI (Security Profiles > Web Filter), then read the real IDs back with: show webfilter profile. Do not paste these IDs blind.');
+      L.push('', '# Website filtering. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. FortiGuard category IDs follow the table Fortinet publishes (FortiOS 7.6.4 log reference); not yet run on FortiOS 8.0, so check each ID against its name in the GUI. SAFER: build the profile in the GUI (Security Profiles > Web Filter), then read the real IDs back with: show webfilter profile. Do not paste these IDs blind.');
       L.push('# Web filtering needs a FortiGuard licence. Blocking HTTPS sites by category with certificate inspection is done from the site name; a block or warning page may only display with deep inspection (unverified; Warn pages probably need deep inspection over HTTPS). Antivirus, IPS and DNS filter use the built-in "default" profiles. Category blocking on the Servers network can break OS and vendor updates.');
       if (webs.some(x => x.w)) {
         L.push('config webfilter urlfilter');
@@ -175,7 +186,7 @@
         (w ? (w.cats || []).filter(Boolean) : []).forEach(c => idMap.set(Number(c), (Policy.WEB_CATS.find(x => x.id === Number(c)) || {}).l || 'category'));
         if (f) { Webcat.entries(f.groups).forEach(x => idMap.set(x.id, x.name)); Webcat.notes(f.groups).forEach(n => notes.add(n)); }
       });
-      if (idMap.size) L.push('# Category IDs used below and the category each one is MEANT to be (UNVERIFIED, from memory): ' + Array.from(idMap).sort((a, b) => a[0] - b[0]).map(([id, n]) => `${id} ${n}`).join(', ') + '.');
+      if (idMap.size) L.push('# Category IDs used below and the category each one is MEANT to be (from the table Fortinet publishes, check each in the GUI): ' + Array.from(idMap).sort((a, b) => a[0] - b[0]).map(([id, n]) => `${id} ${n}`).join(', ') + '.');
       notes.forEach(n => L.push('# ' + n));
       webs.forEach(({ name, w, f, used }) => L.push(`# ${name} (${f ? Webcat.label(f.preset) + ': ' + Webcat.summary(f.groups) : 'your own site and category lists'}). Used by: ${used.join(', ')}.`));
       L.push('config webfilter profile');
@@ -194,7 +205,7 @@
       L.push('end');
     }
     if (apps.length) {
-      L.push('', '# Application control. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. Category IDs are unverified.');
+      L.push('', '# Application control. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. Application category IDs are NOT verified against Fortinet documentation.');
       L.push('config application list');
       apps.forEach(({ name, a }) => {
         const cats = (a.cats || []).filter(Boolean);
@@ -219,7 +230,7 @@
       L.push('        end');
     }
     if (a.role === 'Loopback') L.push('        set type loopback');
-    else if (a.vlan !== '') L.push(`        set interface ${q(ph)}`, `        set vlanid ${a.vlan}`);
+    else if (a.vlan !== '') L.push(`        set interface ${q(a.parent || ph)}`, `        set vlanid ${a.vlan}`);   // a.parent: optional per-network parent port (NET-02)
     L.push(`        set role ${FORTI_ROLE[a.role] || 'lan'}`, `        set alias ${q(a.name)}`, '    next');
     return L;
   };
@@ -249,7 +260,7 @@
   // Shared warnings: the parent port must never be the port you are managing through; dual WAN needs the SD-WAN zone.
   const lockWarn = ph => [`# !! WARNING: "${ph}" must NOT be the port you are managing the firewall through. Changing its address or VLAN mid-paste locks you out. Use a spare port, or have console access ready.`];
   const wanWarn = project => (project && project.intake && project.intake.dualWan) ? [
-    `# !! DUAL WAN: every policy and the VPN below use "${wanIf(project)}" only. If ${Routes.wanIfs(project).join(' and ')} are SD-WAN members, policies cannot use a member port: replace "${wanIf(project)}" in each dstintf line with your SD-WAN zone (default name "virtual-wan-link"; check: show system sdwan). Create the zone and members first, and keep the VPN on a physical WAN port.`] : [];
+    `# DUAL WAN: internet policies use the SD-WAN zone "${Routes.SDWAN_ZONE}" (members ${Routes.wanIfs(project).join(' and ')}), created in the main snippet. Paste the main snippet first. The remote access VPN listens on ${wanIf(project)} only: if that line is down, remote staff cannot connect until it is back (not covered by SD-WAN).`] : [];
 
   // Sequence, not ID, decides which policy matches first, and a rebuilt policy may land anywhere (Bob's retest: 1000 ended up on top).
   // So every paste pins the order: each policy after the one before it, and the final deny after the last one.
@@ -257,6 +268,7 @@
 
   // ifName: the single interface-name placeholder the user edits.
   function buildFortiOS(result, project, ifName, opts) {
+    result = scrub(result); project = scrub(project);
     const idOff = (opts && opts.idOffset) || 0;
     const ph = phOf(ifName);
     const allocs = result.allocations;
@@ -273,12 +285,13 @@
     L.push(`# WAN: "${wans.join('", "')}" ${wans.length > 1 ? 'are' : 'is'} the internet port${wans.length > 1 ? 's' : ''} (DHCP unless a static ISP address is entered in Suggested static routes), PING only. If you manage the firewall through ${wans[0]}, this paste turns its HTTPS off: manage from ${allocs.some(a => Access.kindOf(a) === 'mgmt') ? 'the Management network' : 'a LAN port'} first.`);
     if (result.v6) L.push(`# IPv6: site prefix ${result.v6.cidr} (${result.v6.kind}). Each network is a /64 (SLAAC via router advertisements on client networks). If IPv6 is hidden in the GUI, enable it under System > Feature Visibility.`);
     L.push('# VLAN sub-interfaces use the placeholder as their parent port. Non-VLAN networks use it as the interface name itself.');
-    L.push(`# Internet policies and the VPN use "${wans[0]}". Change it if your internet port differs.`);
+    L.push(wans.length > 1 ? `# Internet policies use the SD-WAN zone "${Routes.SDWAN_ZONE}"; the VPN uses "${wans[0]}".` : `# Internet policies and the VPN use "${wans[0]}". Change it if your internet port differs.`);
     L.push('');
     L.push('config system interface');
     wans.forEach((w, i) => { if (names.indexOf(w) < 0) L.push(...wanLines(project, w, i + 1)); });
     info.forEach(({ a, name }) => L.push(...ifaceLines(a, name, parent, allocs)));
     L.push('end');
+    L.push(...Routes.sdwanLines(project));
 
     const dhcp = info.filter(({ a }) => a.dhcpStart);
     if (dhcp.length) {
@@ -355,7 +368,7 @@
       L.push(`        set name ${q(polName('SP_', p))}`);
       if (!p.enabled) L.push('        set status disable');
       L.push(`        set srcintf ${q(f.name)}`);
-      L.push(`        set dstintf ${q(p.to === 'internet' ? wans[0] : p.to === 'internal' ? 'any' : t.name)}`);
+      L.push(`        set dstintf ${q(p.to === 'internet' ? Routes.inetIf(project) : p.to === 'internal' ? 'any' : t.name)}`);
       L.push(`        set action ${p.action}`);
       if (p.insp === 'proxy') L.push('        set inspection-mode proxy');
       L.push(`        set srcaddr ${q(f.obj)}`);
@@ -397,7 +410,7 @@
           const f = byAlloc.get(p.from);
           const t = p.to === 'internet' || p.to === 'internal' ? null : byAlloc.get(p.to);
           L.push('    edit ' + (POL6_ID0 + 1 + idOff + k), `        set name ${q(polName('SP6_', p))}`, `        set srcintf ${q(f.name)}`);
-          L.push(`        set dstintf ${q(p.to === 'internet' ? wans[0] : p.to === 'internal' ? 'any' : t.name)}`);
+          L.push(`        set dstintf ${q(p.to === 'internet' ? Routes.inetIf(project) : p.to === 'internal' ? 'any' : t.name)}`);
           L.push(`        set action ${p.action}`, `        set srcaddr6 ${q(f.obj6)}`);
           L.push(`        set dstaddr6 ${q(p.to === 'internet' ? 'all' : p.to === 'internal' ? 'SP6_INTERNAL' : t.obj6)}`);
           L.push(`        set schedule ${q(p.sched)}`, `        set service ${p.services.map(q).join(' ')}`, `        set logtraffic ${p.log ? p.logmode : 'disable'}`);
@@ -430,6 +443,7 @@
 
   // Just the address objects, profiles and policies from the main snippet (interfaces and DHCP left out).
   function buildPolicyFortiOS(result, project, ifName, opts) {
+    result = scrub(result); project = scrub(project);
     const full = buildFortiOS(result, project, ifName, opts);
     const i = full.indexOf('config firewall address\n');
     const head = ['# ===== SubnetPal policies =====', '# ' + FORTI_NOTE, '# ' + Policy.NOTE,
@@ -482,12 +496,14 @@
 
   // Just the static routes (the same lines the main snippet carries).
   function buildRoutesFortiOS(result, project) {
+    result = scrub(result); project = scrub(project);
     const rt = Routes.lines(result, project);
-    return ['# ===== SubnetPal static routes =====', '# ' + FORTI_NOTE, ...(rt.length ? rt : ['# No static routes are ticked.'])].join('\n') + '\n';
+    return ['# ===== SubnetPal static routes =====', '# ' + FORTI_NOTE, ...Routes.sdwanLines(project), ...(rt.length ? ['', ...rt] : ['# No static routes are ticked.'])].join('\n') + '\n';
   }
 
   // ---------- IPsec remote access (dial-up) ----------
   function buildRemoteFortiOS(result, project, ifName) {
+    result = scrub(result); project = scrub(project);
     const pool = Remote.plan(result, project);
     if (!pool) return '';
     const ph = phOf(ifName);
@@ -505,10 +521,11 @@
     L.push('end');
     if (reach.length) L.push('', 'config firewall addrgrp', '    edit "SP_VPN_SPLIT"', '        set member ' + reach.map(a => q(objOf(a))).join(' '), '    next', 'end');
     else L.push('', '# No office networks are ticked for remote staff, so there is no split-tunnel list or policy.');
-    L.push('', '# Phase 1: dial-up. IKE version is NOT forced: leave what the VPN Wizard (FortiClient template) chose. This snippet is the IKEv1 + XAuth dial-up (FortiClient IPsec): xauthtype is an IKEv1 feature. If your wizard chose IKEv2, delete the xauthtype line and use EAP instead. CONFIRM ON THE VM. Weak crypto is left out (no DES, 3DES, MD5, SHA1); DH 20 and 21.',
+    L.push('', '# Phase 1: dial-up, IKEv2 with EAP user login (VPN-01). This follows Fortinet\'s own FortiClient remote-access examples for FortiOS 7.4/7.6 (ike-version 2, eap enable, eap-identity send-request, user group). IKEv1 + XAuth is the older method. FortiClient must be set to IKE version 2 with EAP. UNVERIFIED: not tested on a FortiGate or with FortiClient here. Weak crypto is left out (no DES, 3DES, MD5, SHA1); DH 20 and 21.',
+      '# MFA: Fortinet documents SAML login (IdP MFA) for IKEv2 remote access (FortiOS 7.4+, FortiClient 7.4.3+); not generated. Certificates instead of the pre-shared key are stronger; not generated. If two IKEv2 dial-up tunnels share this WAN port, both need a network-id that matches FortiClient.',
       'config vpn ipsec phase1-interface', '    edit "SP_VPN"', '        set type dynamic', `        set interface ${q(wanIf(project))}`,
       '        set peertype any', '        set net-device disable', '        set mode-cfg enable', '        set proposal aes256-sha256', '        set dhgrp 20 21',
-      '        set dpd on-idle', '        set xauthtype auto', '        set authusrgrp "RemoteStaff"',
+      '        set ike-version 2', '        set dpd on-idle', '        set eap enable', '        set eap-identity send-request', '        set authusrgrp "RemoteStaff"',
       `        set ipv4-start-ip ${pool.first}`, `        set ipv4-end-ip ${pool.last}`, `        set ipv4-netmask ${pool.netmask}`);
     const vd = reach.map(x => dnsOf(project, x)).find(d => d.server) || null; // VPN clients use the office DNS set on the first ticked network that has one
     if (vd && vd.server) L.push(`        set ipv4-dns-server1 ${vd.server}`);
@@ -623,7 +640,7 @@
         'foreach ($l in $lines) {', "  $e = $l -replace '([+^%~(){}\\[\\]])', '{$1}'", "  [System.Windows.Forms.SendKeys]::SendWait($e + '{ENTER}')", '  Start-Sleep -Milliseconds 250', '}', 'Write-Host "Done."']).join('\r\n') + '\r\n';
   };
   return {
-    cliForPaste, cliTyper, FORTI_NOTE, WAN_IF, wanIf, FORTI_ROLE, fname, ifaceNames, portPlan, parentPort, portPool, isPlain, ifaceLines, dhcpLines, HANDOVER_HEAD, usable, rng, toCSV, toMarkdown, toText, toFortiOS, toPolicyFortiOS, toRemoteFortiOS, toRoutesFortiOS, routesNotes, toFortiOSRaw, toPolicyFortiOSRaw, toRemoteFortiOSRaw, fortiNotes, policyNotes, remoteNotes, cliOnly, notesOnly, dhcpId, POL_ID0, POL6_ID0, VPNPOL_ID0, dnsOf, okIp, handoverRows, handoverCells,
+    q, csvCell, scrub, cliForPaste, cliTyper, FORTI_NOTE, WAN_IF, wanIf, FORTI_ROLE, fname, ifaceNames, portPlan, parentPort, portPool, isPlain, ifaceLines, dhcpLines, HANDOVER_HEAD, usable, rng, toCSV, toMarkdown, toText, toFortiOS, toPolicyFortiOS, toRemoteFortiOS, toRoutesFortiOS, routesNotes, toFortiOSRaw, toPolicyFortiOSRaw, toRemoteFortiOSRaw, fortiNotes, policyNotes, remoteNotes, cliOnly, notesOnly, dhcpId, POL_ID0, POL6_ID0, VPNPOL_ID0, dnsOf, okIp, handoverRows, handoverCells,
     docModel, toHandoverDoc, toHandoverMarkdown: toHandoverDoc, toHandoverHTML,
   };
 }));

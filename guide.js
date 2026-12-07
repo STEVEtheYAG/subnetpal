@@ -161,14 +161,14 @@
       { title: '6. Wizard: Review', where: 'VPN Wizard, Review', why: 'Check, then create.',
         rows: [R('The table lists', 'Tunnel, address objects (<name>_local, <name>_range), firewall policy, routes', ''), R('Then', 'Click Create', '')] },
       { title: '7. Harden phase 1', where: 'VPN > VPN Tunnels > edit the tunnel', why: 'The wizard defaults are wide. Tighten them.',
-        rows: [R('Phase 1 proposal', 'Remove anything with DES, 3DES, MD5, SHA1', 'Keep e.g. AES256-SHA256 / AES256GCM-PRFSHA384.'), R('Diffie-Hellman groups', '20, 21', 'Nothing below 14.'), R('IKE version', 'Leave what the wizard chose', 'Do not force a version. SubnetPal assumes the FortiClient template gives IKEv1 + XAuth (confirm on the VM).')] },
+        rows: [R('Phase 1 proposal', 'Remove anything with DES, 3DES, MD5, SHA1', 'Keep e.g. AES256-SHA256 / AES256GCM-PRFSHA384.'), R('Diffie-Hellman groups', '20, 21', 'Nothing below 14.'), R('IKE version', '2 (IKEv2), EAP on', 'Fortinet\'s FortiClient remote-access examples for FortiOS 7.4/7.6 use IKEv2 + EAP. If the wizard chose IKEv1, change it here and in FortiClient. Unverified on a FortiGate.', { approx: true })] },
       { title: '8. Tighten the policy', where: 'Policy & Objects > Firewall Policy', why: 'The wizard policy is too wide.',
         rows: [R('Name', 'RemoteStaff-to-' + (first ? Fmt.fname(first.name) : 'Servers'), ''), R('Source', `${pool.first} - ${pool.last} + ${grp}`, 'Client range plus the group.'), R('Destination', subnets, 'The local subnets.'),
           R('Service', 'Only what is needed (e.g. SMB, HTTPS, RDP)', 'Not ALL.'), R('Action / NAT', 'ACCEPT / NAT off', ''), R('Log allowed traffic', 'All sessions', 'Logging is set on the policy.')] },
       { title: '9. WAN interface', where: 'Network > Interfaces (WAN)', why: 'No change needed.',
         rows: [R('Administrative Access', 'PING only', 'IPsec does not need HTTPS or SSH on the WAN.')] },
       { title: '10. FortiClient on each laptop', where: 'FortiClient, new connection', approx: true, why: 'What each remote person enters once. Not captured from the VM.',
-        rows: [R('VPN', 'IPsec VPN', ''), R('Remote Gateway', 'WAN public IP (or DDNS name)', 'The public address of the FortiGate.'), R('Authentication', 'Pre-shared key', 'The key from the checklist.'), R('Then', 'Username + password from step 1', ''),
+        rows: [R('VPN', 'IPsec VPN', ''), R('Remote Gateway', 'WAN public IP (or DDNS name)', 'The public address of the FortiGate.'), R('IKE', 'Version 2', 'Must match the tunnel.'), R('Authentication', 'Pre-shared key + EAP', 'The key from the checklist; EAP makes FortiClient ask for the username.'), R('Then', 'Username + password from step 1', ''),
           R('Test', `Address from ${pool.first} - ${pool.last}`, 'Connect, check the assigned address, then reach an allowed network.')] }];
     const table = { title: 'What to check', rows: [
       R('Tunnel is up when a user connects', 'VPN > VPN Tunnels', 'Status Up, the user is listed.'),

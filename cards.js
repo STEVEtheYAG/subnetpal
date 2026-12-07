@@ -97,7 +97,7 @@
       text: 'Not generated. Add a phase 1 and phase 2 tunnel, static routes to the far-end ranges and a pair of policies (office networks to tunnel, tunnel to office networks). Check the far end does not overlap the address block above.' }),
     D('advice-dual-wan', 'Dual WAN and failover', { tier: 'recommended', tags: ['dual-wan'], when: (k, ctx) => !!intakeOf(ctx).dualWan,
       why: 'Two internet lines keep the office online if one fails.',
-      text: 'Not generated. Put both WAN ports in one SD-WAN zone and use that zone as the internet interface in the policies instead of the single WAN placeholder. Add health checks for failover.' }),
+      text: 'Generated (not yet tested on a FortiGate): both WAN ports join the SD-WAN zone virtual-wan-link, the first line is preferred (member priority 1 vs 10), a performance SLA pings two public servers out of each line and removes a dead line from the routing table, one default route points at the zone, and internet policies use the zone. Run the failover test plan in the CLI notes before handover. Remote access VPN stays on the first WAN port.' }),
     D('advice-voice-qos', 'Prioritise phone traffic', { tier: 'recommended', tags: ['voip'], when: k => k.has('voice'),
       why: 'Calls break up when a big download fills the line.',
       text: 'Not generated. Add traffic shaping for the Voice network (high priority, reserved bandwidth) so calls stay clear when the line is busy.' }),

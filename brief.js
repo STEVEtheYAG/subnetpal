@@ -30,17 +30,21 @@
     if (!c.ok) return { ok: false, error: c.error.replace('contract text', 'brief').replace('.txt file', '.txt, .pdf or .docx file'), groups: [], terms: [], fields: [], count: 0 };
     const n = Prep.readNotes(clauses(text));
     const by = {}; GROUPS.forEach(g => { by[g.id] = []; });
-    c.fields.forEach(f => by[GROUP_OF[f.key] || 'people'].push({ key: f.key, label: f.label, value: f.display, hit: f.hit || '' }));
-    if (n.client && !c.fields.some(f => f.key === 'name')) by.client.push({ label: 'Client name', value: n.client, hit: n.client });
-    n.networks.forEach(v => by.networks.push({ label: (v.vlan ? 'VLAN ' + v.vlan + ' ' : '') + v.name, value: v.size ? (v.size === 1 ? '1 device' : 'about ' + v.size + ' devices') : (v.members || ''), hit: v.name }));
-    n.flows.forEach(f => by.flows.push({ label: f.who + ' → ' + f.what, value: f.how || 'allow', hit: f.raw || '' }));
-    if (n.wanPort) by.wan.push({ label: 'WAN port', value: n.wanPort, hit: n.wanPort });
-    if (n.remote && !c.fields.some(f => f.key === 'remoteCount')) by.vpn.push({ label: 'Remote staff', value: String(n.remote), hit: '' });
-    n.admin.forEach(a => by.admin.push({ label: 'Admin', value: a, hit: a }));
-    n.prove.forEach(a => by.prove.push({ label: 'Test', value: a, hit: a }));
+    // BRIEF-01/02: every item carries Stated / Inferred / Conflict and the sentence it came from. Notes-layout items (VLANs, flows, admin, tests) are
+    // never applied by Create; they are marked Inferred when their line is hedged.
+    const st = line => (Contract.HEDGE_S.test(String(line || '')) ? 'inferred' : 'stated');
+    c.fields.forEach(f => by[GROUP_OF[f.key] || 'people'].push({ key: f.key, label: f.label, value: f.display, hit: f.hit || '', status: f.status, sentence: f.sentence }));
+    if (n.client && !c.fields.some(f => f.key === 'name')) by.client.push({ label: 'Client name', value: n.client, hit: n.client, status: 'stated' });
+    n.networks.forEach(v => by.networks.push({ label: (v.vlan ? 'VLAN ' + v.vlan + ' ' : '') + v.name, value: v.size ? (v.size === 1 ? '1 device' : 'about ' + v.size + ' devices') : (v.members || ''), hit: v.name, status: st(v.raw || v.members) }));
+    n.flows.forEach(f => by.flows.push({ label: f.who + ' → ' + f.what, value: f.how || 'allow', hit: f.raw || '', status: st(f.raw) }));
+    if (n.wanPort) by.wan.push({ label: 'WAN port', value: n.wanPort, hit: n.wanPort, status: 'stated' });
+    if (n.remote && !c.fields.some(f => f.key === 'remoteCount')) by.vpn.push({ label: 'Remote staff', value: String(n.remote), hit: '', status: 'inferred' });
+    n.admin.forEach(a => by.admin.push({ label: 'Admin', value: a, hit: a, status: st(a) }));
+    n.prove.forEach(a => by.prove.push({ label: 'Test', value: a, hit: a, status: st(a) }));
     const groups = GROUPS.map(g => ({ id: g.id, title: g.title, items: by[g.id] })).filter(g => g.items.length);
     const terms = []; groups.forEach(g => g.items.forEach(i => { if (i.hit && i.hit.length >= 3 && terms.indexOf(i.hit) < 0) terms.push(i.hit); }));
-    return { ok: true, groups, terms, fields: c.fields, missing: c.missing, count: groups.reduce((s, g) => s + g.items.length, 0) };
+    const rv = Contract.review(c.fields, c.missing);
+    return { ok: true, groups, terms, fields: c.fields, missing: c.missing, questions: rv.questions, open: rv.open, count: groups.reduce((s, g) => s + g.items.length, 0) };
   }
 
   // text + terms -> [{ t, mark }] segments, case-insensitive, overlaps merged, so the page can wrap the marks.

@@ -1,8 +1,8 @@
 /* SubnetPal - subnet maths. No DOM code. Works in browsers (window.Calc) and Node (require). */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Calc = factory();
-}(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./addrclass.js'));
+  else root.Calc = factory(root.AddrClass);
+}(typeof self !== 'undefined' ? self : this, function (AddrClass) {
   'use strict';
 
   const ROLES = ['LAN', 'Guest', 'DMZ', 'Mgmt', 'WAN', 'Transit', 'Loopback'];
@@ -114,8 +114,11 @@
       if (p.hostBits) err(`Parent block ${project.parent.trim()} has host bits set, so it is not on a network boundary. Use ${intToIp(p.network)}/${p.prefix}.`, -1, 'parent');
       if (p.prefix < 1) err('Parent block /0 is the whole internet. Use something like 10.0.0.0/8.', -1, 'parent');
       else if (p.prefix > 30) err(`Parent block /${p.prefix} is too small to subdivide. Use /30 or larger.`, -1, 'parent');
-      const isPrivate = (p.network >>> 24 === 10) || ((p.network >>> 20) === 0xAC1) || ((p.network >>> 16) === 0xC0A8) || ((p.network >>> 16) === 0xA9FE) || ((p.network >>> 22) === 0x191);
-      if (!p.hostBits && !isPrivate) warn(`Parent block ${intToIp(p.network)}/${p.prefix} is not private (RFC1918) address space. Fine if it is your public allocation.`);
+      if (!p.hostBits && p.prefix >= 1 && p.prefix <= 30) {
+        // NET-01: the WHOLE block is checked against the IANA special-purpose registries, not just its first address.
+        const cl = AddrClass.classify4(p.start, p.end), cidr = intToIp(p.network) + '/' + p.prefix;
+        cl.messages.forEach(m => { if (m.level === 'error') err(`Parent block ${cidr} cannot be used for a network plan: ${m.text}`, -1, 'parent'); else if (m.level === 'warn') warn(`Parent block ${cidr}: ${m.text}`); });
+      }
     }
 
     const o = normalizeOpts(project.opts);
@@ -161,12 +164,20 @@
       if (role === 'Loopback' && Number.isInteger(hosts) && hosts > 1) err(`${label}: a Loopback is a single /32 address; hosts must be 1.`, i, 'hosts');
       if (role === 'Transit' && Number.isInteger(hosts) && hosts > 2) warn(`${label}: Transit with more than 2 hosts is sized as a normal subnet instead of a /31.`);
     });
+    // NET-02: one VLAN ID cannot be used twice on the same parent interface (FortiOS rejects it). The parent is the network's optional
+    // `parent` port; networks without one share the default parent. Reuse on separate parents is legitimate.
     const vlans = {};
     nets.forEach((n, i) => {
       const vs = String(n.vlan == null ? '' : n.vlan).trim();
-      if (vs !== '') (vlans[vs] = vlans[vs] || []).push(i + 1);
+      if (vs === '' || !Number.isInteger(Number(vs))) return;
+      const key = String(n.parent == null ? '' : n.parent).trim().toLowerCase() + '|' + Number(vs);
+      (vlans[key] = vlans[key] || []).push(i);
     });
-    Object.keys(vlans).forEach(v => { if (vlans[v].length > 1) warn(`VLAN ${v} is used on rows ${vlans[v].join(', ')}.`); });
+    Object.keys(vlans).forEach(k => {
+      const rows = vlans[k]; if (rows.length < 2) return;
+      const v = k.split('|')[1], par = k.split('|')[0];
+      rows.slice(1).forEach(i => err(`${String(nets[i].name || '').trim() || 'Row ' + (i + 1)}: VLAN ${v} is already used on row${rows.length > 2 ? 's' : ''} ${rows.filter(x => x !== i && x < i).map(x => x + 1).join(', ') || rows[0] + 1}${par ? ' on parent ' + par : ' (same parent interface)'}. A parent interface cannot carry the same VLAN ID twice; use another ID.`, i, 'vlan'));
+    });
     return { errors, warnings, existing };
   }
 
@@ -200,7 +211,7 @@
     const mask = prefixToMask(prefix);
     const vs = String(net.vlan == null ? '' : net.vlan).trim();
     const d = {
-      name: String(net.name).trim(), vlan: vs === '' ? '' : Number(vs), role, kind: net.kind || '',
+      name: String(net.name).trim(), vlan: vs === '' ? '' : Number(vs), role, kind: net.kind || '', parent: String(net.parent == null ? '' : net.parent).trim(),
       hosts: Number(net.hosts), buffer: sizing.buffer, needed: sizing.needed,
       prefix, size, start, end,
       cidr: intToIp(start) + '/' + prefix,

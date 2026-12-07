@@ -2,7 +2,6 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
-  const KEY = 'subnetpal.v2';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const color = i => `hsl(${(i * 47 + 205) % 360} 62% 58%)`;
   const rng = Fmt.rng;
@@ -10,24 +9,79 @@
   const isPhone = () => matchMedia('(max-width: 899px)').matches;
 
   // ---------- storage ----------
-  let store = { current: null, clients: {} };
-  function load() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (raw && raw.clients) { store = raw; if (!store.clients[store.current]) store.current = null; }
-    } catch (e) { /* ignore */ }
-  }
+  // Storage session (store.js): saves are checked and reported, damaged data is kept and never overwritten, backups are validated.
+  let session;
+  try { session = Store.open(window.localStorage, { migrate: Intake.migrate }); } catch (e) { session = Store.open({ getItem() { throw e; }, setItem() { throw e; } }, {}); }
+  const store = session.data;           // restore / start-fresh change it in place, so this stays the live object
+  function load() { renderSaveBar(); }
   let saveT;
   function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
-  function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode / full */ } }
+  function saveNow() {
+    const was = session.lastError, r = session.save();
+    if (r.ok && !persistAsked) { persistAsked = true; try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* not available */ } }
+    if (was !== session.lastError) renderSaveBar();
+    return r;
+  }
+  let persistAsked = false;
+  // The bar stays up until a save works (or, for damaged data, until the person decides). It always offers a backup file.
+  function renderSaveBar() {
+    const bar = $('#savebar'); if (!bar) return;
+    const bad = ['corrupt', 'unavailable', 'future', 'migration-failed'].indexOf(session.state) >= 0 || !!session.lastError;
+    bar.hidden = !bad; if (!bad) return;
+    const dmg = ['corrupt', 'future', 'migration-failed'].indexOf(session.state) >= 0;
+    const title = { corrupt: 'Saved data is damaged.', future: 'Saved data is from a newer SubnetPal.', 'migration-failed': 'Saved data could not be upgraded.' }[session.state] || 'Not saved.';
+    bar.innerHTML = `<b>${title}</b> ${esc(session.lastError || 'The browser is not allowing saves.')} ` +
+      (dmg ? '<button type="button" class="btn sm" id="sbRaw">Download the saved data</button><button type="button" class="btn sm" id="sbFresh">Start fresh (keeps a copy)</button>'
+        : '<button type="button" class="btn sm" id="sbBackup">Download a backup now</button><button type="button" class="btn sm" id="sbRetry">Try saving again</button>');
+    const on = (id, f) => { const b = $(id, bar); if (b) b.addEventListener('click', f); };
+    on('#sbRaw', () => downloadFile('subnetpal-saved-data.txt', session.raw || '', 'text/plain'));
+    on('#sbFresh', () => { const r = session.startFresh(); if (r.ok) { toast('Started fresh. The damaged copy is kept on this device.', 3500); ensureClient(); selectClient(store.current); showHome(true); } renderSaveBar(); });
+    on('#sbBackup', () => backupNow());
+    on('#sbRetry', () => { saveNow(); renderSaveBar(); if (!session.lastError) toast('Saved.'); });
+  }
+  function downloadFile(name, text, mime) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime || 'application/json' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function backupNow() {
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    downloadFile(`subnetpal-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`, session.backup());
+    try { localStorage.setItem('subnetpal.lastbackup', String(Date.now())); } catch (e) { /* just not remembered */ }
+    toast('Backup file downloaded. Keep it somewhere safe.', 3000); renderBackupInfo();
+  }
+  function renderBackupInfo() {
+    const el = $('#backupInfo'); if (!el) return; let t = null; try { t = Number(localStorage.getItem('subnetpal.lastbackup')); } catch (e) { /* ignore */ }
+    el.textContent = t ? 'Last backup file made on this device: ' + new Date(t).toLocaleString('en-GB') + '.' : 'No backup file made yet on this device.';
+  }
+  function bindBackup() {
+    $('#btnBackup').addEventListener('click', backupNow);
+    const f = $('#restoreFile');
+    $('#btnRestore').addEventListener('click', () => f.click());
+    f.addEventListener('change', () => {
+      const file = f.files && f.files[0]; f.value = ''; if (!file) return;
+      const msg = $('#restoreMsg'); msg.textContent = '';
+      if (file.size > 5 * 1024 * 1024) { msg.textContent = 'That file is too large to be a SubnetPal backup. Nothing was changed.'; return; }
+      file.text().then(text => {
+        const r = session.restoreBackup(text);
+        if (!r.ok) { msg.textContent = r.errors.slice(0, 4).join(' ') + ' Nothing was changed.'; renderSaveBar(); return; }
+        msg.textContent = `Restored ${r.added} job${r.added === 1 ? '' : 's'}. Existing jobs were not replaced.`; renderHome(); renderClientSel(); renderSaveBar();
+      }).catch(() => { msg.textContent = 'The file could not be read. Nothing was changed.'; });
+    });
+    renderBackupInfo();
+  }
   const cur = () => store.clients[store.current];
   const project = () => Intake.toProject(cur());
   // "Added to FortiGate" ticks: stored on the client as done{key:true}. Keys are stable names (network name, 'vpn', policy name), not list positions, so they survive reordering.
   const doneKeyNet = k => k === '__vpn' ? 'vpn' : 'n:' + k;
   const doneKeyPol = p => 'p:' + Policy.policyName(p);
-  const isDone = k => !!(cur() && cur().done && cur().done[k]);
-  function setDone(k, on) { const c = cur(); if (!c.done) c.done = {}; if (on) c.done[k] = true; else delete c.done[k]; save(); }
-  const doneBox = k => `<label class="donelab" title="Tick when this is added to the FortiGate"><input type="checkbox" class="donechk" data-done="${esc(k)}"${isDone(k) ? ' checked' : ''}><span>Added to FortiGate</span></label>`;
+  // Fingerprints of what each item generates now (UX-01). Memoised on the plan object, which is rebuilt on every change.
+  let fpMemo = null, fpFor = null;
+  const nowPrints = () => { if (!result) return {}; if (fpFor !== result) { try { fpMemo = Status.prints(result, project()); } catch (e) { fpMemo = {}; } fpFor = result; } return fpMemo; };
+  const doneState = k => { const c = cur(); return Status.state(c && c.done && c.done[k], nowPrints()[k]); };
+  const isDone = k => doneState(k) !== 'none';
+  function setDone(k, on) { const c = cur(); if (!c.done) c.done = {}; if (on) c.done[k] = Status.mark(nowPrints()[k] || ''); else delete c.done[k]; save(); }
+  const stCls = k => { const st = doneState(k); return st === 'added' ? ' done' : st === 'changed' || st === 'unverified' ? ' stale' : ''; };
+  const doneBox = k => { const st = doneState(k); return `<label class="donelab st-${st}" title="${esc(Status.HINT[st])}"><input type="checkbox" class="donechk" data-done="${esc(k)}"${st === 'added' ? ' checked' : ''}><span>${esc(Status.LABEL[st])}</span></label>`; };
 
   // ---------- state ----------
   let result = null;
@@ -114,7 +168,31 @@
     m.textContent = r.count ? '' : 'Nothing recognisable found. Check the text, or start without a brief.';
     $('#briefMarked').innerHTML = Brief.highlight($('#briefText').value, r.terms).map(x => x.mark ? `<mark>${esc(x.t)}</mark>` : esc(x.t)).join('');
     $('#briefN').textContent = r.count;
-    $('#briefFound').innerHTML = r.groups.map(g => `<h4>${esc(g.title)}</h4><ul class="foundlist">${g.items.map(i => `<li><b>${esc(i.label)}</b>${i.value ? ': ' + esc(i.value) : ''}</li>`).join('')}</ul>`).join('');
+    const n = { stated: 0, inferred: 0, conflict: 0 }; r.fields.forEach(f => { n[f.status]++; });
+    $('#briefFound').innerHTML = `<p class="hint">${n.stated} stated, ${n.inferred} inferred, ${n.conflict} in conflict. Stated items are ticked. Tick an Inferred or Conflict item only after you have checked it (correct the value first). Unticked items are not used for the build and are kept with the job as client questions.</p>` +
+      r.groups.map(g => `<h4>${esc(g.title)}</h4>` + g.items.map(i => {
+        const f = i.key && r.fields.find(x => x.key === i.key);
+        if (f) return cfRow(f, 'bf');
+        return `<div class="crow st-${i.status}"><div class="crowhead"><b>${esc(i.label)}</b>${i.value ? ': ' + esc(i.value) : ''}${badge('sbadge-' + i.status, Contract.STATUS_LABEL[i.status])}</div><p class="cnote">Read from the notes layout. Not applied here: add it on the Prepare tab.</p></div>`;
+      }).join('')).join('') +
+      (r.missing.length ? `<p class="hint">Not in the brief (left blank, not read as No): ${esc(r.missing.map(m => m.label).join(', '))}.</p>` : '');
+  }
+  // Read the review rows (data-bf / data-cf), apply ticked ones, keep the rest as open client questions. Returns { done, open } or { bad }.
+  function applyReview(c, res, attr, box) {
+    const items = [], bad = [], fields = res.fields.map(f => Object.assign({}, f));
+    fields.forEach(f => {
+      const row = box.querySelector(`[data-${attr}="${f.key}"]`); if (!row) return;
+      f.checked = row.checked; if (!f.checked) return;
+      const v = Contract.clean(f.key, row.closest('.crow').querySelector('[data-cv]').value);
+      if (v === null) { bad.push(f.label); return; }
+      if (v !== f.value) { f.value = v; f.display = Contract.fmt(Contract.BY_KEY[f.key], v); }
+      items.push({ key: f.key, value: v });
+    });
+    if (bad.length) return { bad };
+    const done = Contract.apply(c, items), rv = Contract.review(fields, res.missing);
+    const prev = (c.brief && c.brief.open || []).filter(o => !rv.open.some(x => x.key === o.key) && !items.some(x => x.key === o.key));
+    c.brief = { v: 1, at: new Date().toISOString(), open: prev.concat(rv.open), questions: rv.questions, assumptions: rv.assumptions };
+    return { done, open: rv.open };
   }
   function renderHome() {
     const g = Home.group(store.clients);
@@ -135,10 +213,13 @@
     });
     $('#briefCreate').addEventListener('click', () => {
       if (!briefRes || !briefRes.ok) return;
+      const probe = applyReview(Intake.newClient('x'), briefRes, 'bf', $('#briefFound'));
+      if (probe.bad) { $('#briefMsg').textContent = 'Fix these values first: ' + probe.bad.join(', ') + '.'; return; }
       addClient(Intake.newClient('New client'));
-      const done = Contract.apply(cur(), briefRes.fields.filter(f => f.checked).map(f => ({ key: f.key, value: f.value })));
+      const { done, open } = applyReview(cur(), briefRes, 'bf', $('#briefFound'));
       Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
-      enterSetup(false); toast(`Job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.`);
+      const nc = open.filter(o => o.status === 'conflict').length;
+      enterSetup(false); toast(`Job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.${open.length ? ` ${open.length} open question${open.length === 1 ? '' : 's'}${nc ? ` (${nc} conflict${nc === 1 ? '' : 's'})` : ''} kept under Things to review.` : ''}`);
     });
     $('#home').addEventListener('click', e => {
       const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]');
@@ -272,16 +353,19 @@
     if (f.type === 'enum') return `<select data-cv="${f.key}" aria-label="${esc(f.label)}">${f.options.map(([v, l]) => o(v, l, f.value === v)).join('')}</select>`;
     return `<input data-cv="${f.key}" aria-label="${esc(f.label)}" autocomplete="off"${f.type === 'number' ? ' inputmode="numeric"' : ''} value="${esc(f.value)}">`;
   }
+  // One review row: tick, status (Stated / Inferred / Conflict), confidence, editable value, the source sentence and any other figures found.
+  function cfRow(f, attr, now) {
+    return `<div class="crow conf-${f.conf} st-${f.status}"><div class="crowhead"><label class="check"><input type="checkbox" data-${attr}="${f.key}"${f.checked ? ' checked' : ''}> <b>${esc(f.label)}</b></label>${badge('sbadge-' + f.status, Contract.STATUS_LABEL[f.status])}${badge('cbadge-' + f.conf, CONF_LABEL[f.conf])}</div>
+      <div class="cval">${contractControl(f)}${now ? `<span class="cnow">Now: ${esc(now)}</span>` : ''}</div>
+      ${f.sentence || f.snippet ? `<blockquote class="csnip">${markHit(f.sentence || f.snippet, f.hit)}</blockquote>` : ''}
+      ${f.note || f.alts.length ? `<p class="cnote">${esc(f.note)}${f.alts.length ? ' Also found: ' + esc(f.alts.join(' | ')) : ''}</p>` : ''}</div>`;
+  }
   function renderContractReview() {
     const box = $('#contract-review'), res = contractFound;
     if (!res || !res.ok) { box.innerHTML = ''; return; }
     const c = cur();
-    box.innerHTML = (res.fields.length ? `<p class="hint">Tick what to use, correct any value, then apply. Nothing changes until you press Apply. Low-confidence rows are unticked.</p>` : '<p class="hint">No intake fields were found in that text. Nothing is guessed, so the intake is unchanged.</p>') +
-      res.fields.map(f => { const now = Contract.current(c, f.key);
-        return `<div class="crow conf-${f.conf}"><div class="crowhead"><label class="check"><input type="checkbox" data-cf="${f.key}"${f.checked ? ' checked' : ''}> <b>${esc(f.label)}</b></label>${badge('cbadge-' + f.conf, CONF_LABEL[f.conf])}</div>
-          <div class="cval">${contractControl(f)}${now ? `<span class="cnow">Now: ${esc(now)}</span>` : ''}</div>
-          ${f.snippet ? `<blockquote class="csnip">${markHit(f.snippet, f.hit)}</blockquote>` : ''}
-          ${f.note ? `<p class="cnote">${esc(f.note)}${f.alts.length ? ' Also found: ' + esc(f.alts.join(' | ')) : ''}</p>` : ''}</div>`; }).join('') +
+    box.innerHTML = (res.fields.length ? `<p class="hint">Tick what to use, correct any value, then apply. Nothing changes until you press Apply. Only Stated rows are ticked; Inferred and Conflict rows wait for you and are otherwise kept as client questions.</p>` : '<p class="hint">No intake fields were found in that text. Nothing is guessed, so the intake is unchanged.</p>') +
+      res.fields.map(f => cfRow(f, 'cf', Contract.current(c, f.key))).join('') +
       (res.fields.length ? '<div class="btnrow"><button id="btnContractApply" class="btn sm primary" type="button">Apply selected to the intake</button><button id="btnContractCancel" class="btn sm" type="button">Cancel</button></div>' : '') +
       (res.missing.length ? `<details class="more2"><summary>Not found, left blank (${res.missing.length})</summary><p class="hint">${esc(res.missing.map(m => m.label).join(', '))}</p></details>` : '');
   }
@@ -330,15 +414,10 @@
     $('#contract-review').addEventListener('click', e => {
       if (e.target.closest('#btnContractCancel')) { contractReset(); return; }
       if (!e.target.closest('#btnContractApply')) return;
-      const items = [], bad = [];
-      $$('#contract-review .crow').forEach(row => {
-        const cf = row.querySelector('[data-cf]'); if (!cf || !cf.checked) return;
-        const key = cf.dataset.cf, v = Contract.clean(key, row.querySelector('[data-cv]').value);
-        if (v === null) bad.push(Contract.BY_KEY[key].label); else items.push({ key, value: v });
-      });
-      if (bad.length) { cmsg('Fix these values first: ' + bad.join(', ') + '.', true); return; }
-      if (!items.length) { cmsg('Nothing is ticked, so nothing was applied.', true); return; }
-      const done = Contract.apply(cur(), items);
+      const probe = applyReview(Intake.newClient('x'), contractFound, 'cf', $('#contract-review'));
+      if (probe.bad) { cmsg('Fix these values first: ' + probe.bad.join(', ') + '.', true); return; }
+      if (!probe.done.length) { cmsg('Nothing is ticked, so nothing was applied.', true); return; }
+      const { done } = applyReview(cur(), contractFound, 'cf', $('#contract-review'));
       Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
       contractReset(true); cmsg(`Applied ${done.length} field${done.length === 1 ? '' : 's'} to the intake. The contract text has been cleared from this page.`);
     });
@@ -379,7 +458,22 @@
     const pp = result.ok ? Fmt.portPlan(result.allocations, phOf(), project()) : null;
     if (pp && pp.short.length) items.push(`Not enough ports: ${pp.pool.length} available, none left for ${pp.short.join(', ')}. Add ports, or give that network a VLAN ID so it shares the VLAN trunk port.`);
     $('#portsum').textContent = pp && pp.pool.length ? `Ports: ${pp.pool.length} available (${pp.pool[0]} to ${pp.pool[pp.pool.length - 1]}), ${pp.free.length} free${pp.wans && pp.wans.length ? '. WAN: ' + pp.wans.join(', ') : ''}${pp.vlans ? '. VLANs ride on ' + pp.parent : ''}.` : 'Optional. Leave empty and the CLI keeps a PORT_CHANGE_ME placeholder.';
-    $('#warn').innerHTML = items.length ? `<div class="banner"><b>Things to review</b><ul>${items.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '';
+    const bk = Contract.blockers(cur().brief);
+    if (bk.length) items.unshift(`Brief conflict not settled: ${bk.map(o => o.label + ' (affects ' + o.area + ')').join(', ')}. Check with the client, set the value in the intake, then press Settled below. Until then the CLI for those parts may be wrong.`);
+    const open = ((cur().brief && Array.isArray(cur().brief.open) && cur().brief.open) || []).filter(o => o && typeof o === 'object' && o.key && !o.resolved);
+    $('#warn').innerHTML = (items.length ? `<div class="banner"><b>Things to review</b><ul>${items.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '') +
+      (open.length ? `<details class="banner briefq"${bk.length ? ' open' : ''}><summary><b>Open client questions from the brief (${open.length})</b></summary><ul>${open.map(o => `<li>${badge('sbadge-' + o.status, o.status === 'missing' ? 'Not in brief' : Contract.STATUS_LABEL[o.status])} <b>${esc(o.label)}</b>${o.value ? ': ' + esc(o.value) : ''}${o.quote ? ` <i>"${esc(o.quote)}"</i>` : ''}${(o.alts || []).length ? ' Also: ' + esc(o.alts.join(' | ')) : ''} <button type="button" class="btn sm" data-briefok="${esc(o.key)}">Settled</button></li>`).join('')}</ul><button type="button" class="btn sm" id="briefCopyQ">Copy questions for the client</button></details>` : '');
+  }
+  function bindBriefQ() {
+    $('#warn').addEventListener('click', async e => {
+      const c = cur(), b = c && c.brief; if (!b) return;
+      const ok = e.target.closest('[data-briefok]'); if (!Array.isArray(b.open)) return;
+      if (ok) { const o = b.open.find(x => x.key === ok.dataset.briefok && !x.resolved); if (o) { o.resolved = new Date().toISOString(); touch(); renderWarn(); save(); } return; }
+      if (e.target.closest('#briefCopyQ')) {
+        const lines = b.open.filter(o => !o.resolved && o.q).map(o => '- ' + o.q);
+        toast((await copy(['Questions about the brief:'].concat(lines).join('\n'))) ? `Copied ${lines.length} question${lines.length === 1 ? '' : 's'}` : 'Copy was blocked.');
+      }
+    });
   }
   function renderSummaries() {
     const c = cur(), ok = result.ok, n = ok ? result.allocations.length : 0;
@@ -453,7 +547,7 @@
     document.addEventListener('input', e => {
       const t = e.target; if (!t.classList || !t.classList.contains('donechk')) return;
       const k = t.dataset.done; setDone(k, t.checked);
-      Array.from(document.querySelectorAll('.donechk')).forEach(b => { if (b.dataset.done === k) { b.checked = t.checked; const c = b.closest('.ncard'); if (c) c.classList.toggle('done', t.checked); } });
+      Array.from(document.querySelectorAll('.donechk')).forEach(b => { if (b.dataset.done === k) { b.checked = t.checked; const l = b.closest('.donelab'); if (l) { const st = doneState(k); l.className = 'donelab st-' + st; l.title = Status.HINT[st]; l.querySelector('span').textContent = Status.LABEL[st]; } const c = b.closest('.ncard'); if (c) { c.classList.toggle('done', t.checked); c.classList.remove('stale'); } } });
     });
   }
   function bindCopyIps() {
@@ -487,7 +581,7 @@
     return i < 0 ? null : Guide.iface(result, project(), i);
   }
   // Network cards are tiles; clicking one opens a modal with the full detail (built fresh each time).
-  const tile = (key, swatch, name, type, fields, off) => `<div class="ncard${off ? ' off' : ''}${isDone(doneKeyNet(key)) ? ' done' : ''}" style="--c:${swatch}" role="button" tabindex="0" aria-haspopup="dialog" data-name="${esc(key)}">
+  const tile = (key, swatch, name, type, fields, off) => `<div class="ncard${off ? ' off' : ''}${stCls(doneKeyNet(key))}" style="--c:${swatch}" role="button" tabindex="0" aria-haspopup="dialog" data-name="${esc(key)}">
         <div class="ncsum">
           <span class="nt"><span class="swatch" style="background:${swatch}"></span><b>${esc(name)}</b><span class="ntype">${esc(type)}</span><span class="chev" aria-hidden="true">›</span></span>
           <dl class="nf">${fields.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="mono">${v}</dd></div>`).join('')}</dl>
@@ -631,7 +725,8 @@
   function notes(kind) {
     if (!result || !result.ok) return '';
     const p = project();
-    return kind === 'forti' ? Fmt.fortiNotes(result, p, p.ifName) : kind === 'polcli' ? Fmt.policyNotes(result, p, p.ifName) : kind === 'remote' ? Fmt.remoteNotes(result, p, p.ifName) : kind === 'routes' ? Fmt.routesNotes(result, p) : '';
+    const bk = Contract.blockers(cur().brief), pre = bk.length ? `WARNING: brief conflict not settled (${bk.map(o => o.label).join(', ')}). Check with the client before using this CLI.\n\n` : '';
+    return pre + (kind === 'forti' ? Fmt.fortiNotes(result, p, p.ifName) : kind === 'polcli' ? Fmt.policyNotes(result, p, p.ifName) : kind === 'remote' ? Fmt.remoteNotes(result, p, p.ifName) : kind === 'routes' ? Fmt.routesNotes(result, p) : '');
   }
   function renderExport() {
     $$('.subtabs button').forEach(b => b.classList.toggle('on', b.dataset.out === outView));
@@ -985,7 +1080,7 @@
   const polBad = (p, nets) => [p.src, p.dst].some(x => nets.indexOf(x) < 0 && x !== 'internet' && x !== 'internal');
   // For a network name: its interface name (same rule as the CLI) and subnet, or null if it is not in the plan.
   function polEnd(name, ph) {
-    if (name === 'internet') return { top: Fmt.wanIf(project()), sub: 'the internet side', note: 'all' };
+    if (name === 'internet') return { top: Routes.inetIf(project()), sub: 'the internet side', note: 'all' };
     if (name === 'internal') return { top: 'any', sub: 'All internal networks', note: 'SP_INTERNAL' };
     const al = result.allocations, i = al.findIndex(a => a.name === name);
     return i < 0 ? null : { top: Fmt.ifaceNames(al, ph, project())[i], sub: name, note: al[i].cidr };
@@ -1003,7 +1098,7 @@
   function polTile(p, i, nets) {
     const deny = p.action === 'deny';
     const to = p.dst === 'internet' ? 'Internet' : p.dst === 'internal' ? 'All internal networks' : p.dst;
-    return `<div class="ncard ptile${deny ? ' deny' : ''}${polBad(p, nets) ? ' bad' : ''}${isDone(doneKeyPol(p)) ? ' done' : ''}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Policy ${i + 1}: ${esc(Policy.policyName(p))}" data-pol="${i}">
+    return `<div class="ncard ptile${deny ? ' deny' : ''}${polBad(p, nets) ? ' bad' : ''}${stCls(doneKeyPol(p))}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="Policy ${i + 1}: ${esc(Policy.policyName(p))}" data-pol="${i}">
       <div class="plk"><button type="button" class="phandle" data-phandle aria-label="Drag to reorder policy ${i + 1}" title="Drag to reorder">&#8942;&#8942;</button><span class="swatch" style="background:${deny ? 'var(--bad)' : 'var(--ok)'}"></span><b class="ptitle">${esc(Policy.policyName(p))}</b>
         <span class="pflow">${esc(p.src)} &rarr; ${esc(to)}</span><span class="pchipsm">${polSvcs(p).map(x => `<span class="schip">${esc(x)}</span>`).join('')}</span>
         <span class="ntype ${deny ? 'pdeny' : 'pallow'}">${deny ? 'DENY' : 'ACCEPT'}</span>${doneBox(doneKeyPol(p))}<button type="button" class="pdelx" data-pdel aria-label="Delete policy ${i + 1}" title="Delete">&times;</button></div>
@@ -1022,7 +1117,7 @@
     const o = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
     const miss = x => (nets.indexOf(x) < 0 && x !== 'internet' && x !== 'internal');
     const srcOpts = lab => (miss(p.src) ? o(p.src, '(not in plan) ' + p.src, true) : '') + nets.map(x => o(x, lab ? `${polEnd(x, ph).top} \u00b7 ${x}` : x, p.src === x)).join('');
-    const dstOpts = lab => o('internet', lab ? `${Fmt.wanIf(project())} \u00b7 Internet` : 'Internet (all)', p.dst === 'internet') + o('internal', lab ? 'any \u00b7 All internal networks' : 'All internal networks', p.dst === 'internal') + (miss(p.dst) ? o(p.dst, '(not in plan) ' + p.dst, true) : '') + nets.map(x => o(x, lab ? `${polEnd(x, ph).top} \u00b7 ${x}` : x, p.dst === x)).join('');
+    const dstOpts = lab => o('internet', lab ? `${Routes.inetIf(project())} \u00b7 Internet` : 'Internet (all)', p.dst === 'internet') + o('internal', lab ? 'any \u00b7 All internal networks' : 'All internal networks', p.dst === 'internal') + (miss(p.dst) ? o(p.dst, '(not in plan) ' + p.dst, true) : '') + nets.map(x => o(x, lab ? `${polEnd(x, ph).top} \u00b7 ${x}` : x, p.dst === x)).join('');
     const names = SVC_CHIPS.concat(svcs.filter(x => SVC_CHIPS.indexOf(x) < 0));
     const chips = names.map(x => `<button type="button" class="schip tog${svcs.indexOf(x) >= 0 ? ' on' : ''}" data-psvc="${esc(x)}" aria-pressed="${svcs.indexOf(x) >= 0}">${esc(x)}</button>`).join('');
     const used = svcs.filter(x => x !== 'ALL');
@@ -1314,7 +1409,7 @@
     $('#pre-remote').textContent = text('remote') || ''; $('#notes-remote').textContent = notes('remote');
   }
   // ---------- suggested static routes ----------
-  const routeLine = r => `${r.cidr}${r.blackhole ? ' blackhole' : ' via ' + (r.gateway || '(enter gateway)') + ' on ' + r.device} · distance ${r.distance}`;
+  const routeLine = r => `${r.cidr}${r.blackhole ? ' blackhole' : r.sdwan ? ' via SD-WAN zone ' + r.device + ' (member gateways)' : ' via ' + (r.gateway || '(enter gateway)') + ' on ' + r.device} · distance ${r.distance}`;
   function renderRoutes() {
     const box = $('#routesbox'); if (!box) return;
     if (!result || !result.ok) { box.hidden = true; return; }
@@ -1402,7 +1497,7 @@
       const g = guideFor(b.dataset.opencli); if (!g) return;
       const d = $('#clidlg');
       $('#clititle').textContent = 'FortiOS CLI: ' + (g.alias || 'Remote staff VPN');
-      $('#clitext').value = Fmt.cliForPaste(g.cli); $('#clinotes').textContent = g.cliNotes || ''; d.returnFocusTo = b;
+      $('#clitext').value = Fmt.cliForPaste(g.cli); const bk = Contract.blockers(cur().brief); $('#clinotes').textContent = (bk.length ? `WARNING: brief conflict not settled (${bk.map(o => o.label).join(', ')}). Check with the client before using this CLI.\n\n` : '') + (g.cliNotes || ''); if (bk.length) $('#clinotes').parentNode.open = true; d.returnFocusTo = b;
       if (d.showModal) d.showModal(); else d.setAttribute('open', '');
       $('#clitext').focus(); $('#clitext').select();
     });
@@ -1455,13 +1550,15 @@
   // ---------- init ----------
   load();
   buildReqs();
-  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp(); bindHome();
+  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp(); bindHome(); bindBriefQ(); bindBackup();
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
-  if (!cur()) {
+  function ensureClient() {
+    if (cur()) return;
     const left = Object.values(store.clients).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     if (left.length) store.current = left[0].id; else { const c = Intake.newClient('New client'); c.updated = Date.now(); store.clients[c.id] = c; store.current = c.id; }
   }
+  ensureClient();
   (function first() {
     const c = cur(); Intake.migrate(c); Intake.applyIntake(c);
     renderClientSel(); renderIntake(); recalc();

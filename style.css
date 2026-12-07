@@ -187,6 +187,11 @@ pre.code {
 .badge.cbadge-high { color: var(--ok); border-color: var(--ok-line); }
 .badge.cbadge-medium { color: var(--warn); border-color: var(--warn-line); }
 .badge.cbadge-low { color: var(--bad); border-color: var(--bad-line); }
+.badge.sbadge-stated { color: var(--ok); border-color: var(--ok-line); }
+.badge.sbadge-inferred, .badge.sbadge-missing { color: var(--warn); border-color: var(--warn-line); }
+.badge.sbadge-conflict { color: var(--bad); border-color: var(--bad-line); }
+.crow.st-conflict { border-color: var(--bad-line); }
+.briefq ul { margin: 6px 0; } .briefq li { margin: 4px 0; }
 .cardlib { margin: 10px 0; }
 .sugnotes { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; color: var(--warn); }
 .cardgrp { font-size: 13px; color: var(--mute); margin: 14px 0 6px; }
@@ -686,6 +691,8 @@ body:not(.showexp) .exp { display: none !important; }
 .plk .donelab { margin-left: auto; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 0 0 8px; }
 .ncard.done { opacity: .6; }
+.ncard.stale { border-left: 3px solid var(--warn, #d97706); }
+.donelab.st-changed, .donelab.st-unverified { color: var(--warn, #b45309); font-weight: 600; }
 .ncard.done .nt b { text-decoration: line-through; text-decoration-thickness: 1px; }
 .ncard.done .donelab { opacity: 1; color: var(--ok); }
 .ptile.done { border-left-color: var(--ok); }
@@ -905,3 +912,10 @@ body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !impor
 .briefmarked mark { background: color-mix(in srgb, var(--accent, #4f46e5) 25%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 .briefout h3 { margin: 0 0 6px; font-size: 14px; } .briefout h4 { margin: 12px 0 4px; font-size: 13px; }
 .foundlist { margin: 0; padding-left: 18px; font-size: 13px; }
+
+/* DATA-01/02: the bar that shows when saving fails or stored data is damaged */
+.savebar { position: sticky; top: 0; z-index: 30; padding: 10px 16px; background: #fde8e8; color: #7a1010; border-bottom: 2px solid #c53030; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.savebar[hidden] { display: none; }
+[data-theme="dark"] .savebar { background: #3a1414; color: #ffd6d6; border-color: #e05353; }
+.homegrp.backup .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+@media print { .savebar { display: none; } }
