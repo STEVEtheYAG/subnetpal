@@ -833,7 +833,7 @@ test('IPsec remote access CLI: pool, split tunnel, matching policy, placeholders
   assert.ok(/set member "SP_Staff_LAN" "SP_Servers"/.test(f) && /set srcintf "SP_VPN"[\s\S]*set dstintf "Staff_LAN_V\d+"/.test(f) && /set dstintf "Servers_V\d+"/.test(f));
   assert.ok(f.includes('PSK_CHANGE_ME') && f.includes('set authusrgrp "RemoteStaff"') && f.includes(F.FORTI_NOTE));
   // Bob's guide: IKE version not forced, DH 20/21, narrow services, group in the policy, NAT off, all sessions logged
-  assert.ok(!/ike-version/.test(f.replace(/^#.*$/gm, '')) && f.includes('set dhgrp 20 21') && f.includes('set service "SMB" "HTTPS" "RDP"') && !f.includes('set service "ALL"'));
+  assert.ok(/set ike-version 2\n/.test(f) && /set eap enable/.test(f) && !/xauthtype/.test(f) && f.includes('set dhgrp 20 21') && f.includes('set service "SMB" "HTTPS" "RDP"') && !f.includes('set service "ALL"'));
   assert.ok(f.includes('set groups "RemoteStaff"') && f.includes('set nat disable') && f.includes('set logtraffic all') && f.includes('RemoteStaff-to-Servers'));
   assert.strictEqual(F.toRemoteFortiOSRaw(remoteClient('5', c => { c.intake.remote.on = false; }).r, remoteClient('5', c => { c.intake.remote.on = false; }).p), '');
 });
@@ -1401,7 +1401,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v79'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v80'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1453,7 +1453,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v79/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v80/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
@@ -1583,12 +1583,12 @@ test('guide: VPN card is Bob\'s 10-step checklist with the plan values, computed
   assert.ok(/12\+ random/.test(cv('Pre-shared key').v) && !/PSK_CHANGE_ME/.test(JSON.stringify(v.computed)), 'the key is never stored or shown');
   assert.strictEqual(cv('Local subnets').v, pool.reach.map(n => r.allocations.find(a => a.name === n).cidr).join(', '));
   assert.strictEqual(rowOf('Enable IPv4 split tunnel').v, 'On'); assert.strictEqual(rowOf('Template').v, 'FortiClient remote access');
-  assert.ok(/DES, 3DES, MD5, SHA1/.test(rowOf('Phase 1 proposal').v) && rowOf('Diffie-Hellman groups').v === '20, 21' && /Leave what the wizard chose/.test(rowOf('IKE version').v));
+  assert.ok(/DES, 3DES, MD5, SHA1/.test(rowOf('Phase 1 proposal').v) && rowOf('Diffie-Hellman groups').v === '20, 21' && /2 \(IKEv2\), EAP on/.test(rowOf('IKE version').v));   // VPN-01: IKEv2 + EAP per Fortinet's 7.4/7.6 FortiClient examples
   assert.strictEqual(rowOf('Log allowed traffic').v, 'All sessions'); assert.strictEqual(rowOf('Action / NAT').v, 'ACCEPT / NAT off');
   assert.strictEqual(v.table.rows.length, 6); assert.ok(v.table.rows.find(x => x.k === 'Logs recorded').approx);
   assert.strictEqual(v.mistakes.length, 6);
   ['SP_VPN', 'aes256-sha256', 'RemoteStaff', 'PSK_CHANGE_ME', 'set dhgrp 20 21', 'set ipv4-start-ip ' + pool.first].forEach(t => assert.ok(v.cli.includes(t), t));
-  assert.ok(!/set ike-version/.test(v.cli) && v.cliNotes.includes(F.FORTI_NOTE) && !/unverified/.test(v.note));
+  assert.ok(/set ike-version 2/.test(v.cli) && v.cliNotes.includes(F.FORTI_NOTE) && !/unverified/.test(v.note));
 });
 test('guide: tunnel name is at most 13 characters with no spaces', () => {
   assert.strictEqual(G.tunnelName({ name: 'Halden Legal' }), 'Halden-FCT'); assert.strictEqual(G.tunnelName({}), 'SP-FCT');
@@ -1680,10 +1680,10 @@ test('Bob review: lock-out warning in every CLI and the parent port flows throug
   const ix = fs.readFileSync('index.html', 'utf8');
   assert.ok(ix.includes('Parent port') && ix.includes('Never use the port you are managing') && ix.includes('Pre-flight checklist') && ix.includes('policies 1000+') && ix.includes('rollback'));
 });
-test('Bob review: remote CLI is consistent (IKEv1 + XAuth, no IKEv2 wording) and gives clients DNS', () => {
+test('VPN-01: remote CLI is consistent (IKEv2 + EAP, no XAuth wording, marked unverified) and gives clients DNS', () => {
   const { r, p } = demo('accountancy');
-  assert.ok(!/IKEv2 dial-up/.test(fs.readFileSync('index.html', 'utf8')) && !/IKEv2 dial-up/.test(fs.readFileSync('README.md', 'utf8')));
-  let t = F.toRemoteFortiOSRaw(r, p, ''); assert.ok(/CONFIRM ON THE VM/.test(t) && /# set ipv4-dns-server1/.test(t));
+  assert.ok(!/XAuth \+ pre-shared/.test(fs.readFileSync('index.html', 'utf8')) && /id="vpnunverified"/.test(fs.readFileSync('index.html', 'utf8')));
+  let t = F.toRemoteFortiOSRaw(r, p, ''); assert.ok(/UNVERIFIED/.test(t) && !/xauth/i.test(t.replace(/^#.*$/gm, '')) && /# set ipv4-dns-server1/.test(t));
   const q = JSON.parse(JSON.stringify(p)), srv = r.allocations.find(a => /server/i.test(a.name)) || r.allocations[0];
   q.dhcpDns = {}; r.allocations.forEach(a => { q.dhcpDns[a.name] = { server: '10.9.9.9', domain: 'corp.example.com' }; });
   t = F.toRemoteFortiOSRaw(r, q, ''); assert.ok(t.includes('set ipv4-dns-server1 10.9.9.9') && t.includes('set domain "corp.example.com"'));

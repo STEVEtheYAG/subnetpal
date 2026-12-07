@@ -451,5 +451,24 @@ test('Bob: a dual WAN build has no High finding; the zone counts as WAN; a zone 
   assert.ok(bad.some(x => /SD-WAN zone "virtual-wan-link" that has no members/.test(x.title)));
 });
 
+// ---------------------------------------------------------------------------------------------
+console.log('\nVPN-01: remote access is IKEv2 + EAP (Fortinet 7.4/7.6 examples), flagged unverified in the app and the CLI');
+test('phase 1 is IKEv2 with EAP and the user group; no IKEv1/XAuth; strong proposals only; PSK placeholder stays', () => {
+  const c = I.demoClient('accountancy'); c.ifName = 'port5'; const p = I.toProject(c), r = C.plan(p), t = F.toRemoteFortiOSRaw(r, p, 'port5'), cli = t.replace(/^#.*$/gm, '');
+  ['set ike-version 2', 'set eap enable', 'set eap-identity send-request', 'set authusrgrp "RemoteStaff"', 'set proposal aes256-sha256', 'set dhgrp 20 21', 'set psksecret PSK_CHANGE_ME'].forEach(l => assert.ok(cli.includes(l), l));
+  assert.ok(!/xauth|ike-version 1|des|md5|sha1\b|dhgrp (?:1|2|5)\b/i.test(cli));
+  assert.ok(/UNVERIFIED/.test(t) && /SAML/.test(t) && /network-id/.test(t));
+});
+test('the Remote tab says the setup is unverified and names the method; the guide asks FortiClient for IKE v2', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), g = fs.readFileSync(path.join(__dirname, 'guide.js'), 'utf8');
+  assert.ok(/id="vpnunverified"[^>]*><b>Unverified\.<\/b>/.test(html) && /IKEv2 \+ EAP/.test(html));
+  assert.ok(/R\('IKE', 'Version 2'/.test(g) && !/IKEv1 \+ XAuth \(confirm on the VM\)/.test(g));
+});
+test('Bob still flags a placeholder PSK as High on the generated remote snippet', () => {
+  const c = I.demoClient('accountancy'); c.ifName = 'port5'; const p = I.toProject(c), r = C.plan(p);
+  const f = require('./bobcheck.js').check(F.toFortiOSRaw(r, p, 'port5') + '\n' + F.toRemoteFortiOSRaw(r, p, 'port5'), 'all').findings;
+  assert.ok(f.some(x => x.sev === 'High' && /placeholder pre-shared key/.test(x.title))); assert.ok(!f.some(x => /uses IKEv1/.test(x.title)));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

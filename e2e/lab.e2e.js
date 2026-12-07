@@ -41,6 +41,14 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     assert.ok(/set dstintf "virtual-wan-link"/.test(last(await run(pg, ['show firewall policy 1001']))) || /virtual-wan-link/.test(last(await run(pg, ['show firewall policy']))));
     await pg.close();
   });
+  await test('VPN-01: the IKEv2 + EAP remote access snippet pastes into the Lab with no failures (Lab only: not a FortiGate test)', async () => {
+    const pg = await lab(); const c = I.demoClient('accountancy'); c.ifName = 'port5'; const p = I.toProject(c), r = C.plan(p);
+    const cli = (F.toFortiOSRaw(r, p, 'port5') + '\nconfig user group\nedit "RemoteStaff"\nnext\nend\n' + F.toRemoteFortiOSRaw(r, p, 'port5')).split('\n').map(l => l.trim()).filter(l => l && l[0] !== '#');
+    const out = await run(pg, cli), fails = out.filter(x => /Command fail|\[SubnetPal Lab\]/.test(x[1]) && !/^delete /.test(x[0]));
+    assert.deepStrictEqual(fails.map(x => x[0]), []);
+    const ph1 = last(await run(pg, ['show vpn ipsec phase1-interface SP_VPN'])); assert.ok(/set ike-version 2/.test(ph1) && /set eap enable/.test(ph1) && !/xauthtype/.test(ph1), ph1);
+    await pg.close();
+  });
   await test('SIM-01: a DHCP range outside its interface subnet is refused and not stored', async () => {
     const pg = await lab(); await run(pg, iface); const o = await run(pg, dhcp('10.9.9.10', '10.9.9.20'));
     assert.ok(/outside 10\.5\.5\.0\/24/.test(last(o)) && /not confirmed against a real FortiGate/.test(last(o)));

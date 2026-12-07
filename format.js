@@ -521,10 +521,11 @@
     L.push('end');
     if (reach.length) L.push('', 'config firewall addrgrp', '    edit "SP_VPN_SPLIT"', '        set member ' + reach.map(a => q(objOf(a))).join(' '), '    next', 'end');
     else L.push('', '# No office networks are ticked for remote staff, so there is no split-tunnel list or policy.');
-    L.push('', '# Phase 1: dial-up. IKE version is NOT forced: leave what the VPN Wizard (FortiClient template) chose. This snippet is the IKEv1 + XAuth dial-up (FortiClient IPsec): xauthtype is an IKEv1 feature. If your wizard chose IKEv2, delete the xauthtype line and use EAP instead. CONFIRM ON THE VM. Weak crypto is left out (no DES, 3DES, MD5, SHA1); DH 20 and 21.',
+    L.push('', '# Phase 1: dial-up, IKEv2 with EAP user login (VPN-01). This follows Fortinet\'s own FortiClient remote-access examples for FortiOS 7.4/7.6 (ike-version 2, eap enable, eap-identity send-request, user group). IKEv1 + XAuth is the older method. FortiClient must be set to IKE version 2 with EAP. UNVERIFIED: not tested on a FortiGate or with FortiClient here. Weak crypto is left out (no DES, 3DES, MD5, SHA1); DH 20 and 21.',
+      '# MFA: Fortinet documents SAML login (IdP MFA) for IKEv2 remote access (FortiOS 7.4+, FortiClient 7.4.3+); not generated. Certificates instead of the pre-shared key are stronger; not generated. If two IKEv2 dial-up tunnels share this WAN port, both need a network-id that matches FortiClient.',
       'config vpn ipsec phase1-interface', '    edit "SP_VPN"', '        set type dynamic', `        set interface ${q(wanIf(project))}`,
       '        set peertype any', '        set net-device disable', '        set mode-cfg enable', '        set proposal aes256-sha256', '        set dhgrp 20 21',
-      '        set dpd on-idle', '        set xauthtype auto', '        set authusrgrp "RemoteStaff"',
+      '        set ike-version 2', '        set dpd on-idle', '        set eap enable', '        set eap-identity send-request', '        set authusrgrp "RemoteStaff"',
       `        set ipv4-start-ip ${pool.first}`, `        set ipv4-end-ip ${pool.last}`, `        set ipv4-netmask ${pool.netmask}`);
     const vd = reach.map(x => dnsOf(project, x)).find(d => d.server) || null; // VPN clients use the office DNS set on the first ticked network that has one
     if (vd && vd.server) L.push(`        set ipv4-dns-server1 ${vd.server}`);
