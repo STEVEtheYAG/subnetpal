@@ -101,6 +101,9 @@
     const svc = {}; list(tree, 'firewall service custom').forEach(e => { svc[e.id] = e; });
     const sgrp = {}; list(tree, 'firewall service group').forEach(e => { sgrp[e.id] = e.set.member || []; });
     const zones = {}; list(tree, 'system zone').forEach(e => { zones[e.id] = e.set.interface || []; });
+    // SD-WAN zones (FGT-01): members name their zone; "virtual-wan-link" exists by default once SD-WAN is configured. A zone of WAN members counts as WAN.
+    const sdw = tree['system sdwan'], sdm = (sdw && sdw.sub && sdw.sub.members && sdw.sub.members.list) || [];
+    if (sdw) { zones['virtual-wan-link'] = zones['virtual-wan-link'] || []; sdm.forEach(m => { const z = one(m, 'zone') || 'virtual-wan-link', i = one(m, 'interface'); (zones[z] = zones[z] || []); if (i && zones[z].indexOf(i) < 0) zones[z].push(i); if (i && wans.indexOf(z) < 0 && wans.indexOf(i) >= 0) wans.push(z); }); }
     return { ifs, wans, tunnels, admins, trust, isMgmt, addr, grp, addr6, grp6, svc, sgrp, zones, byIf: n => ifs.find(i => i.name === n) };
   }
   // Ranges an address (or group) covers; null = unknown (fqdn, geo, missing).
@@ -347,7 +350,8 @@
     const seen = {};
     let refs = true;
     rt.forEach(r => {
-      const bh = one(r, 'blackhole') === 'enable', d = one(r, 'device'), gw = ip2n(one(r, 'gateway'));
+      const bh = one(r, 'blackhole') === 'enable', d = one(r, 'device'), gw = ip2n(one(r, 'gateway')), zn = one(r, 'sdwan-zone');
+      if (zn) { if (!x.zones[zn]) { refs = false; add('High', `Route ${r.id} uses SD-WAN zone "${zn}" that has no members`, 'Add the WAN ports as SD-WAN members first (config system sdwan).', '', r.id); } return; }   // FGT-01: zone routes use member gateways
       if (!bh && d && !x.byIf(d) && x.tunnels.indexOf(d) < 0) { refs = false; add('High', `Route ${r.id} uses interface "${d}" that does not exist`, '', '', r.id); }
       if (!bh && !d) { refs = false; add('High', `Route ${r.id} has no interface`, 'A static route needs a device (and a gateway unless it is a tunnel).', '', r.id); }
       if (!bh && d && (gw === null || gw === 0) && x.tunnels.indexOf(d) < 0 && !(x.byIf(d) && x.byIf(d).mode === 'dhcp')) { refs = false; add('Medium', `Route ${r.id} has no gateway`, 'Only tunnel and point-to-point routes work without a next hop.', `config router static\n    edit ${r.id}\n        set gateway <next hop>\n    next\nend`, r.id); }

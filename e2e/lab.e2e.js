@@ -26,8 +26,20 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     const pg = await lab(); for (const key of ['accountancy', 'clinic']) {
       const c = I.demoClient(key); c.ifName = 'port5'; const p = I.toProject(c), r = C.plan(p);
       const cli = F.toFortiOSRaw(r, p, 'port5').split('\n').map(l => l.trim()).filter(l => l && l[0] !== '#');
-      const hits = (await run(pg, cli)).filter(x => /\[SubnetPal Lab\]/.test(x[1])); assert.deepStrictEqual(hits.map(h => h[0]), [], key);
+      const out = await run(pg, cli);
+      const hits = out.filter(x => /\[SubnetPal Lab\]/.test(x[1]) && x[0] !== 'config system sdwan'); assert.deepStrictEqual(hits.map(h => h[0]), [], key);
+      // Stage 2 CI: any other failure counts too (first-paste "entry not found" after a delete is expected).
+      const fails = out.filter(x => /Command fail/.test(x[1]) && !/^delete /.test(x[0])); assert.deepStrictEqual(fails.map(h => h[0] + ' => ' + h[1].split('\n')[0]), [], key);
     } await pg.close();
+  });
+  await test('FGT-01: a dual WAN build pastes into the Lab; SD-WAN is skipped with a labelled note, zone route and zone policies are accepted', async () => {
+    const pg = await lab(); const c = I.demoClient('clinic'); c.ifName = 'port5'; c.intake.dualWan = true; const p = I.toProject(c), r = C.plan(p);
+    const cli = F.toFortiOSRaw(r, p, 'port5').split('\n').map(l => l.trim()).filter(l => l && l[0] !== '#');
+    const out = await run(pg, cli), sk = out.find(x => x[0] === 'config system sdwan');
+    assert.ok(sk && /SD-WAN is not simulated/.test(sk[1]) && /Lab restriction/.test(sk[1]));
+    assert.ok(/set sdwan-zone "virtual-wan-link"/.test(last(await run(pg, ['show router static 101']))));
+    assert.ok(/set dstintf "virtual-wan-link"/.test(last(await run(pg, ['show firewall policy 1001']))) || /virtual-wan-link/.test(last(await run(pg, ['show firewall policy']))));
+    await pg.close();
   });
   await test('SIM-01: a DHCP range outside its interface subnet is refused and not stored', async () => {
     const pg = await lab(); await run(pg, iface); const o = await run(pg, dhcp('10.9.9.10', '10.9.9.20'));

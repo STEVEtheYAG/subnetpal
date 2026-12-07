@@ -392,5 +392,64 @@ test('app: Create job and Apply use the review rows (user ticks and corrections)
   assert.ok(!/\(\?<[=!]/.test(code) && !/\b(fetch|XMLHttpRequest|localStorage)\b/.test(code));
 });
 
+// ---------------------------------------------------------------------------------------------
+console.log('\nFGT-01: dual WAN is an SD-WAN zone (members, SLA, one zone route); single WAN unchanged. Generated text only: NOT run on a FortiGate');
+const RT = require('./routes.js'), BK = require('./bobcheck.js');
+const build = (dual, routes) => { const c = I.demoClient('clinic'); c.ifName = 'port5'; c.intake.dualWan = dual; if (routes) c.routes = routes; const p = I.toProject(c), r = C.plan(p); return { c, p, r, main: F.toFortiOS(r, p, 'port5'), raw: F.toFortiOSRaw(r, p, 'port5'), rt: F.toRoutesFortiOS(r, p), notes: F.fortiNotes(r, p, 'port5') }; };
+const dstintfs = t => (t.match(/set dstintf "[^"]+"/g) || []).map(x => x.slice(13, -1));
+test('dual WAN: members port1/port2 in virtual-wan-link, primary preferred by priority, SLA updates static routes', () => {
+  const b = build(true), t = b.main;
+  assert.ok(/config system sdwan\n    set status enable\n    config members\n        edit 1\n            set interface "port1"\n            set zone "virtual-wan-link"\n            set priority 1\n        next\n        edit 2\n            set interface "port2"\n            set zone "virtual-wan-link"\n            set priority 10/.test(t), t.slice(t.indexOf('config system sdwan'), t.indexOf('config system sdwan') + 400));
+  assert.ok(/edit "SP_Internet"\n            set server "1\.1\.1\.1" "8\.8\.8\.8"\n            set members 1 2\n            set update-static-route enable/.test(t));
+  assert.ok(t.indexOf('delete 101') < t.indexOf('config system sdwan') && t.indexOf('config system sdwan') < t.indexOf('set sdwan-zone "virtual-wan-link"'), 'old routes removed, members created, then the zone route');
+  assert.ok(t.indexOf('config system sdwan') < t.indexOf('config firewall policy'), 'zone members exist before policies');
+  assert.ok(!/edit 102\n        set dst 0\.0\.0\.0/.test(t) && (t.match(/set dst 0\.0\.0\.0 0\.0\.0\.0/g) || []).length === 1, 'exactly one default route');
+});
+test('dual WAN: no policy names a member port; internet policies (IPv4 and IPv6) use the zone', () => {
+  const b = build(true), d = dstintfs(b.main);
+  assert.ok(d.indexOf('port1') < 0 && d.indexOf('port2') < 0, d.join(','));
+  assert.ok(d.filter(x => x === 'virtual-wan-link').length >= 2);
+  assert.ok(F.toPolicyFortiOS(b.r, b.p, 'port5').includes('set dstintf "virtual-wan-link"'));
+});
+test('internal restrictions preserved: dual WAN changes only the internet dstintf, nothing else in the policies', () => {
+  const one = build(false).main, two = build(true).main;
+  const pol = t => t.slice(t.indexOf('config firewall policy')).replace(/set dstintf "(port1|virtual-wan-link)"/g, 'set dstintf "INET"');
+  assert.strictEqual(pol(two), pol(one));
+});
+test('single WAN unchanged: no SD-WAN, internet policies on port1, per-port default route only with a gateway', () => {
+  const b = build(false, { gw1: '203.0.113.1' });
+  assert.ok(!/sdwan|virtual-wan-link/.test(b.raw) && dstintfs(b.main).indexOf('port1') >= 0);
+  assert.ok(/edit 101\n        set dst 0\.0\.0\.0 0\.0\.0\.0\n        set gateway 203\.0\.113\.1\n        set device "port1"/.test(b.rt));
+  assert.deepStrictEqual(RT.sdwan(b.p), null); assert.deepStrictEqual(RT.failoverPlan(b.p), []);
+});
+test('WAN addressing: DHCP members get no gateway (learned), static members use the entered gateway, a static member without one blocks the SD-WAN block', () => {
+  const dh = build(true); assert.ok(!/config members[\s\S]*set gateway[\s\S]*config health-check/.test(dh.main));
+  const st = build(true, { ip1: '203.0.113.2/30', gw1: '203.0.113.1', ip2: '198.51.100.2/30', gw2: '198.51.100.1' });
+  assert.ok(/set interface "port1"\n            set zone "virtual-wan-link"\n            set gateway 203\.0\.113\.1/.test(st.main) && /set gateway 198\.51\.100\.1\n            set priority 10/.test(st.main));
+  const half = build(true, { ip1: '203.0.113.2/30', gw1: '203.0.113.1', ip2: '198.51.100.2/30' });
+  assert.ok(!/config system sdwan/.test(half.main) && /SD-WAN block NOT added: enter the ISP gateway for port2/.test(half.notes));
+  assert.ok(!/set mode dhcp/.test(st.main.slice(st.main.indexOf('edit "port1"'), st.main.indexOf('edit "port1"') + 120)), 'static WAN address, not DHCP');
+});
+test('failover model: both up, primary down, upstream failure with link up, secondary down, recovery, both down (documented behaviour, not a test result)', () => {
+  const sw = RT.sdwan(build(true).p), H = (a, b, c, d) => ({ port1: { link: a, upstream: b }, port2: { link: c, upstream: d } });
+  assert.strictEqual(RT.expectPath(sw, H(true, true, true, true)), 'port1');
+  assert.strictEqual(RT.expectPath(sw, H(false, true, true, true)), 'port2');
+  assert.strictEqual(RT.expectPath(sw, H(true, false, true, true)), 'port2');
+  assert.strictEqual(RT.expectPath(sw, H(true, true, false, true)), 'port1');
+  assert.strictEqual(RT.expectPath(sw, H(false, false, false, false)), '');
+  const plan = RT.failoverPlan(build(true).p); assert.strictEqual(plan.length, 7);
+  assert.ok(/not a test result/.test(build(true).notes) && /NOT VERIFIED on a FortiGate/.test(build(true).notes));
+});
+test('reapplication: output is identical on a second build and uses fixed IDs only', () => {
+  assert.strictEqual(build(true).raw, build(true).raw);
+  const t = build(true).main; assert.ok(!/edit 0\b/.test(t.slice(t.indexOf('config system sdwan'), t.indexOf('config system sdwan') + 600)));
+});
+test('Bob: a dual WAN build has no High finding; the zone counts as WAN; a zone route without members is flagged', () => {
+  const f = BK.check(build(true).raw, 'all').findings;
+  assert.ok(!f.some(x => x.sev === 'High'), f.filter(x => x.sev === 'High').map(x => x.title).join('; '));
+  const bad = BK.check('config router static\n    edit 101\n        set dst 0.0.0.0 0.0.0.0\n        set sdwan-zone "virtual-wan-link"\n    next\nend\n', 'all').findings;
+  assert.ok(bad.some(x => /SD-WAN zone "virtual-wan-link" that has no members/.test(x.title)));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

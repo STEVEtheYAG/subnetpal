@@ -1080,7 +1080,7 @@
   const polBad = (p, nets) => [p.src, p.dst].some(x => nets.indexOf(x) < 0 && x !== 'internet' && x !== 'internal');
   // For a network name: its interface name (same rule as the CLI) and subnet, or null if it is not in the plan.
   function polEnd(name, ph) {
-    if (name === 'internet') return { top: Fmt.wanIf(project()), sub: 'the internet side', note: 'all' };
+    if (name === 'internet') return { top: Routes.inetIf(project()), sub: 'the internet side', note: 'all' };
     if (name === 'internal') return { top: 'any', sub: 'All internal networks', note: 'SP_INTERNAL' };
     const al = result.allocations, i = al.findIndex(a => a.name === name);
     return i < 0 ? null : { top: Fmt.ifaceNames(al, ph, project())[i], sub: name, note: al[i].cidr };
@@ -1117,7 +1117,7 @@
     const o = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
     const miss = x => (nets.indexOf(x) < 0 && x !== 'internet' && x !== 'internal');
     const srcOpts = lab => (miss(p.src) ? o(p.src, '(not in plan) ' + p.src, true) : '') + nets.map(x => o(x, lab ? `${polEnd(x, ph).top} \u00b7 ${x}` : x, p.src === x)).join('');
-    const dstOpts = lab => o('internet', lab ? `${Fmt.wanIf(project())} \u00b7 Internet` : 'Internet (all)', p.dst === 'internet') + o('internal', lab ? 'any \u00b7 All internal networks' : 'All internal networks', p.dst === 'internal') + (miss(p.dst) ? o(p.dst, '(not in plan) ' + p.dst, true) : '') + nets.map(x => o(x, lab ? `${polEnd(x, ph).top} \u00b7 ${x}` : x, p.dst === x)).join('');
+    const dstOpts = lab => o('internet', lab ? `${Routes.inetIf(project())} \u00b7 Internet` : 'Internet (all)', p.dst === 'internet') + o('internal', lab ? 'any \u00b7 All internal networks' : 'All internal networks', p.dst === 'internal') + (miss(p.dst) ? o(p.dst, '(not in plan) ' + p.dst, true) : '') + nets.map(x => o(x, lab ? `${polEnd(x, ph).top} \u00b7 ${x}` : x, p.dst === x)).join('');
     const names = SVC_CHIPS.concat(svcs.filter(x => SVC_CHIPS.indexOf(x) < 0));
     const chips = names.map(x => `<button type="button" class="schip tog${svcs.indexOf(x) >= 0 ? ' on' : ''}" data-psvc="${esc(x)}" aria-pressed="${svcs.indexOf(x) >= 0}">${esc(x)}</button>`).join('');
     const used = svcs.filter(x => x !== 'ALL');
@@ -1409,7 +1409,7 @@
     $('#pre-remote').textContent = text('remote') || ''; $('#notes-remote').textContent = notes('remote');
   }
   // ---------- suggested static routes ----------
-  const routeLine = r => `${r.cidr}${r.blackhole ? ' blackhole' : ' via ' + (r.gateway || '(enter gateway)') + ' on ' + r.device} · distance ${r.distance}`;
+  const routeLine = r => `${r.cidr}${r.blackhole ? ' blackhole' : r.sdwan ? ' via SD-WAN zone ' + r.device + ' (member gateways)' : ' via ' + (r.gateway || '(enter gateway)') + ' on ' + r.device} · distance ${r.distance}`;
   function renderRoutes() {
     const box = $('#routesbox'); if (!box) return;
     if (!result || !result.ok) { box.hidden = true; return; }

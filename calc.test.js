@@ -1401,7 +1401,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v78'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v79'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1453,7 +1453,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v78/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v79/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
@@ -2097,14 +2097,14 @@ test('suggested static routes: default + blackhole, gateway needed, ticks overri
   assert.ok(!F.toPolicyFortiOS(r, I.toProject(c), 'port5').includes('config router static'));
   c.routes.sel = { def1: false, bh: false }; assert.ok(F.routesNotes(r, I.toProject(c)).includes('No static routes are ticked') && !F.toRoutesFortiOS(r, I.toProject(c)).includes('config'));
   assert.ok(!F.toFortiOS(r, I.toProject(c), 'port5').includes('config router static'));
-  // dual WAN adds a backup with a higher distance and the SD-WAN warning
+  // dual WAN (FGT-01): one default route to the SD-WAN zone replaces the two per-port routes
   c.intake.dualWan = true; c.routes = { gw1: '203.0.113.1', gw2: '198.51.100.1' };
-  rs = Rt.suggest(r, I.toProject(c)); assert.deepStrictEqual(rs.map(x => x.id), ['def1', 'def2', 'bh']);
+  rs = Rt.suggest(r, I.toProject(c)); assert.deepStrictEqual(rs.map(x => x.id), ['sdwan', 'bh']);
   t = F.toRoutesFortiOS(r, I.toProject(c));
-  assert.ok(t.includes('set device "port2"') && t.includes('edit 102') && t.includes('set distance 20') && F.routesNotes(r, I.toProject(c)).includes('SD-WAN') && !t.includes('SD-WAN'));
+  assert.ok(t.includes('set sdwan-zone "virtual-wan-link"') && !t.includes('edit 102') && !/set device "port[12]"/.test(t) && F.routesNotes(r, I.toProject(c)).includes('SD-WAN'));
   // handover doc lists ticked routes
   assert.ok(F.toHandoverDoc(r, I.toProject(c)).includes('## 7. Static routes') && F.toHandoverHTML(r, I.toProject(c)).includes('7. Static routes'));
-  c.routes.sel = { def1: false, def2: false, bh: false }; assert.ok(!F.toHandoverDoc(r, I.toProject(c)).includes('Static routes'));
+  c.routes.sel = { sdwan: false, bh: false }; assert.ok(!F.toHandoverDoc(r, I.toProject(c)).includes('Static routes'));
 });
 test('suggested static routes: VPN pool blackhole only when the pool is outside the office block', () => {
   const Rt = require('./routes.js');

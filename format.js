@@ -260,7 +260,7 @@
   // Shared warnings: the parent port must never be the port you are managing through; dual WAN needs the SD-WAN zone.
   const lockWarn = ph => [`# !! WARNING: "${ph}" must NOT be the port you are managing the firewall through. Changing its address or VLAN mid-paste locks you out. Use a spare port, or have console access ready.`];
   const wanWarn = project => (project && project.intake && project.intake.dualWan) ? [
-    `# !! DUAL WAN: every policy and the VPN below use "${wanIf(project)}" only. If ${Routes.wanIfs(project).join(' and ')} are SD-WAN members, policies cannot use a member port: replace "${wanIf(project)}" in each dstintf line with your SD-WAN zone (default name "virtual-wan-link"; check: show system sdwan). Create the zone and members first, and keep the VPN on a physical WAN port.`] : [];
+    `# DUAL WAN: internet policies use the SD-WAN zone "${Routes.SDWAN_ZONE}" (members ${Routes.wanIfs(project).join(' and ')}), created in the main snippet. Paste the main snippet first. The remote access VPN listens on ${wanIf(project)} only: if that line is down, remote staff cannot connect until it is back (not covered by SD-WAN).`] : [];
 
   // Sequence, not ID, decides which policy matches first, and a rebuilt policy may land anywhere (Bob's retest: 1000 ended up on top).
   // So every paste pins the order: each policy after the one before it, and the final deny after the last one.
@@ -285,12 +285,13 @@
     L.push(`# WAN: "${wans.join('", "')}" ${wans.length > 1 ? 'are' : 'is'} the internet port${wans.length > 1 ? 's' : ''} (DHCP unless a static ISP address is entered in Suggested static routes), PING only. If you manage the firewall through ${wans[0]}, this paste turns its HTTPS off: manage from ${allocs.some(a => Access.kindOf(a) === 'mgmt') ? 'the Management network' : 'a LAN port'} first.`);
     if (result.v6) L.push(`# IPv6: site prefix ${result.v6.cidr} (${result.v6.kind}). Each network is a /64 (SLAAC via router advertisements on client networks). If IPv6 is hidden in the GUI, enable it under System > Feature Visibility.`);
     L.push('# VLAN sub-interfaces use the placeholder as their parent port. Non-VLAN networks use it as the interface name itself.');
-    L.push(`# Internet policies and the VPN use "${wans[0]}". Change it if your internet port differs.`);
+    L.push(wans.length > 1 ? `# Internet policies use the SD-WAN zone "${Routes.SDWAN_ZONE}"; the VPN uses "${wans[0]}".` : `# Internet policies and the VPN use "${wans[0]}". Change it if your internet port differs.`);
     L.push('');
     L.push('config system interface');
     wans.forEach((w, i) => { if (names.indexOf(w) < 0) L.push(...wanLines(project, w, i + 1)); });
     info.forEach(({ a, name }) => L.push(...ifaceLines(a, name, parent, allocs)));
     L.push('end');
+    L.push(...Routes.sdwanLines(project));
 
     const dhcp = info.filter(({ a }) => a.dhcpStart);
     if (dhcp.length) {
@@ -367,7 +368,7 @@
       L.push(`        set name ${q(polName('SP_', p))}`);
       if (!p.enabled) L.push('        set status disable');
       L.push(`        set srcintf ${q(f.name)}`);
-      L.push(`        set dstintf ${q(p.to === 'internet' ? wans[0] : p.to === 'internal' ? 'any' : t.name)}`);
+      L.push(`        set dstintf ${q(p.to === 'internet' ? Routes.inetIf(project) : p.to === 'internal' ? 'any' : t.name)}`);
       L.push(`        set action ${p.action}`);
       if (p.insp === 'proxy') L.push('        set inspection-mode proxy');
       L.push(`        set srcaddr ${q(f.obj)}`);
@@ -409,7 +410,7 @@
           const f = byAlloc.get(p.from);
           const t = p.to === 'internet' || p.to === 'internal' ? null : byAlloc.get(p.to);
           L.push('    edit ' + (POL6_ID0 + 1 + idOff + k), `        set name ${q(polName('SP6_', p))}`, `        set srcintf ${q(f.name)}`);
-          L.push(`        set dstintf ${q(p.to === 'internet' ? wans[0] : p.to === 'internal' ? 'any' : t.name)}`);
+          L.push(`        set dstintf ${q(p.to === 'internet' ? Routes.inetIf(project) : p.to === 'internal' ? 'any' : t.name)}`);
           L.push(`        set action ${p.action}`, `        set srcaddr6 ${q(f.obj6)}`);
           L.push(`        set dstaddr6 ${q(p.to === 'internet' ? 'all' : p.to === 'internal' ? 'SP6_INTERNAL' : t.obj6)}`);
           L.push(`        set schedule ${q(p.sched)}`, `        set service ${p.services.map(q).join(' ')}`, `        set logtraffic ${p.log ? p.logmode : 'disable'}`);
@@ -497,7 +498,7 @@
   function buildRoutesFortiOS(result, project) {
     result = scrub(result); project = scrub(project);
     const rt = Routes.lines(result, project);
-    return ['# ===== SubnetPal static routes =====', '# ' + FORTI_NOTE, ...(rt.length ? rt : ['# No static routes are ticked.'])].join('\n') + '\n';
+    return ['# ===== SubnetPal static routes =====', '# ' + FORTI_NOTE, ...Routes.sdwanLines(project), ...(rt.length ? ['', ...rt] : ['# No static routes are ticked.'])].join('\n') + '\n';
   }
 
   // ---------- IPsec remote access (dial-up) ----------
