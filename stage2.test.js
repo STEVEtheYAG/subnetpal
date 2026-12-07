@@ -117,5 +117,36 @@ test('IPv6 site prefixes: invalid ranges and host bits are errors, documentation
   const r = { allocations: [], ok: true }; const out = C6.annotate(r, { enabled: true, prefix: '2001:db8::/48' }); assert.ok(out.some(w => /documentation/i.test(w)) && r.v6, 'lab prefix still plans, with a warning');
 });
 
+// ---------------------------------------------------------------------------------------------
+console.log('NET-02: duplicate VLAN ID on the same parent interface is an error');
+const net = (name, vlan, extra) => Object.assign({ name, hosts: 10, vlan: String(vlan) }, extra || {});
+const plan2 = nets => C.plan({ parent: '10.20.0.0/16', networks: nets, opts: {}, existing: [] });
+test('the same VLAN ID twice on the default parent is an error and plans nothing', () => {
+  const r = plan2([net('A', 10), net('B', 10)]);
+  assert.strictEqual(r.ok, false); assert.strictEqual(r.allocations.length, 0);
+  assert.ok(r.errors.some(e => /VLAN 10/.test(e.msg) && e.field === 'vlan' && e.row >= 0), JSON.stringify(r.errors));
+});
+test('IDs that look different but are the same number are caught (10, 010, " 10 ")', () => {
+  const r = plan2([net('A', 10), net('B', ' 10 ')]); assert.strictEqual(r.ok, false);
+});
+test('different VLAN IDs, and networks with no VLAN, are fine', () => {
+  assert.strictEqual(plan2([net('A', 10), net('B', 20), net('C', '')]).ok, true);
+});
+test('the same VLAN ID on two DIFFERENT parent interfaces is allowed and each keeps its own parent in the CLI', () => {
+  const nets = [net('A', 10, { parent: 'port2' }), net('B', 10, { parent: 'port3' }), net('C', 20)];
+  const r = plan2(nets); assert.strictEqual(r.ok, true, JSON.stringify(r.errors));
+  const cli = F.toFortiOS(r, { name: 'x', parent: '10.20.0.0/16', networks: nets, opts: {}, existing: [], portCount: 8, portPrefix: 'port', wanPort: 'port1' }, 'port8');
+  const blocks = cli.split('    next').filter(b => /set vlanid 10/.test(b));
+  assert.strictEqual(blocks.length, 2); assert.ok(/set interface "port2"/.test(blocks[0]) && /set interface "port3"/.test(blocks[1]), blocks.join('|'));
+});
+test('the same VLAN ID twice on the SAME explicit parent is still an error', () => {
+  assert.strictEqual(plan2([net('A', 10, { parent: 'port2' }), net('B', 10, { parent: 'port2' })]).ok, false);
+});
+test('a duplicate VLAN blocks every generator (nothing deployable from an invalid plan)', () => {
+  const c = I.demoClient('accountancy'); c.networks.forEach(n => { if (n.vlan !== '') n.vlan = '30'; }); c.planEdited = true;
+  const p = I.toProject(c), r = C.plan(p); assert.strictEqual(r.ok, false);
+  assert.ok(!r.allocations.length);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

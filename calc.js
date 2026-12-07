@@ -164,12 +164,20 @@
       if (role === 'Loopback' && Number.isInteger(hosts) && hosts > 1) err(`${label}: a Loopback is a single /32 address; hosts must be 1.`, i, 'hosts');
       if (role === 'Transit' && Number.isInteger(hosts) && hosts > 2) warn(`${label}: Transit with more than 2 hosts is sized as a normal subnet instead of a /31.`);
     });
+    // NET-02: one VLAN ID cannot be used twice on the same parent interface (FortiOS rejects it). The parent is the network's optional
+    // `parent` port; networks without one share the default parent. Reuse on separate parents is legitimate.
     const vlans = {};
     nets.forEach((n, i) => {
       const vs = String(n.vlan == null ? '' : n.vlan).trim();
-      if (vs !== '') (vlans[vs] = vlans[vs] || []).push(i + 1);
+      if (vs === '' || !Number.isInteger(Number(vs))) return;
+      const key = String(n.parent == null ? '' : n.parent).trim().toLowerCase() + '|' + Number(vs);
+      (vlans[key] = vlans[key] || []).push(i);
     });
-    Object.keys(vlans).forEach(v => { if (vlans[v].length > 1) warn(`VLAN ${v} is used on rows ${vlans[v].join(', ')}.`); });
+    Object.keys(vlans).forEach(k => {
+      const rows = vlans[k]; if (rows.length < 2) return;
+      const v = k.split('|')[1], par = k.split('|')[0];
+      rows.slice(1).forEach(i => err(`${String(nets[i].name || '').trim() || 'Row ' + (i + 1)}: VLAN ${v} is already used on row${rows.length > 2 ? 's' : ''} ${rows.filter(x => x !== i && x < i).map(x => x + 1).join(', ') || rows[0] + 1}${par ? ' on parent ' + par : ' (same parent interface)'}. A parent interface cannot carry the same VLAN ID twice; use another ID.`, i, 'vlan'));
+    });
     return { errors, warnings, existing };
   }
 
@@ -203,7 +211,7 @@
     const mask = prefixToMask(prefix);
     const vs = String(net.vlan == null ? '' : net.vlan).trim();
     const d = {
-      name: String(net.name).trim(), vlan: vs === '' ? '' : Number(vs), role, kind: net.kind || '',
+      name: String(net.name).trim(), vlan: vs === '' ? '' : Number(vs), role, kind: net.kind || '', parent: String(net.parent == null ? '' : net.parent).trim(),
       hosts: Number(net.hosts), buffer: sizing.buffer, needed: sizing.needed,
       prefix, size, start, end,
       cidr: intToIp(start) + '/' + prefix,

@@ -230,7 +230,7 @@
       L.push('        end');
     }
     if (a.role === 'Loopback') L.push('        set type loopback');
-    else if (a.vlan !== '') L.push(`        set interface ${q(ph)}`, `        set vlanid ${a.vlan}`);
+    else if (a.vlan !== '') L.push(`        set interface ${q(a.parent || ph)}`, `        set vlanid ${a.vlan}`);   // a.parent: optional per-network parent port (NET-02)
     L.push(`        set role ${FORTI_ROLE[a.role] || 'lan'}`, `        set alias ${q(a.name)}`, '    next');
     return L;
   };
