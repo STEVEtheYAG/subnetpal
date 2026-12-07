@@ -20,6 +20,9 @@ Independent audit report: see the project files (`audit/subnetpal-audit-2026-12-
 - **SEC-02 CSV.** Cells starting `=`, `+`, `-`, `@`, tab or CR get a leading apostrophe so Excel/Sheets do not run them as formulas.
 - **Tests and CI.** `node audit.test.js` (hand-written expected values, fuzzing every text field of both demo clients), `node e2e/persistence.e2e.js` (needs Playwright, not a dependency), and `.github/workflows/test.yml` runs them on every push.
 
+## Stage 2 (audit follow-up, cache v72 onward)
+- **Address classification (NET-01, IPV6-01).** `addrclass.js` checks the WHOLE parent block (IPv4) or site prefix (IPv6) against the IANA Special-Purpose Address Registries (RFC 6890 and updates, incl. 3fff::/20 from RFC 9637), plus IANA multicast and IPv6 address-space rules. Five outcomes: **invalid** (error, no plan: loopback, 0/8, link-local, multicast, 240/4, IETF protocol blocks, anycast service blocks, 6to4, Teredo, reserved IPv6 space...), **special** (warning: 100.64/10 carrier-grade NAT, fc00::/8), **lab** (warning, still plans: TEST-NETs, benchmarking, 2001:db8::/32, 3fff::/20, 2001:2::/48), **public** (warning: confirm it is the client's), **private** (clean). IPv6 host bits are now an error, like IPv4. Registry copies are in `tests/data`; `tests/oracle/addr_oracle.py` (Python `ipaddress`) cross-checks 6,000 seeded random blocks. The `/48` to `/56` IPv6 site-prefix range is a **SubnetPal design limit** (one /64 per VLAN needs 8 subnet bits), not an IPv6 rule; shorter prefixes plan with a warning.
+
 ## Install as a PC app (Windows, Edge or Chrome)
 
 1. Open the live site in **Edge** or **Chrome** and wait for the green **Offline ready** pill.

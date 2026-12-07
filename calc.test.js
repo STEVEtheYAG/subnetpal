@@ -492,7 +492,8 @@ test('IPv6 parse/format round trip and compression', () => {
   ['', 'g::1', '1:2:3', '1::2::3', ':::', '12345::1'].forEach(b => assert.strictEqual(C6.parseIp6(b), null, b));
 });
 test('IPv6 prefix validation', () => {
-  assert.strictEqual(C6.validatePrefix('2001:db8:1:ff::/48').cidr, '2001:db8:1::/48');
+  assert.strictEqual(C6.validatePrefix('2001:db8:1::/48').cidr, '2001:db8:1::/48');
+  assert.ok(C6.validatePrefix('2001:db8:1:ff::/48').error, 'host bits set: an error like IPv4 (changed 7 Dec 2026: it used to be masked silently)');
   assert.ok(C6.validatePrefix('2001:db8::/64').error, '/64 has no room for subnets');
   assert.ok(C6.validatePrefix('nonsense').error);
   assert.ok(C6.validatePrefix('2001:db8::').error);
@@ -1399,7 +1400,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v71'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v72'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1451,7 +1452,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v71/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v72/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);

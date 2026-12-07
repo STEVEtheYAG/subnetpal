@@ -1,0 +1,121 @@
+// Stage 2 regression tests (audit follow-up, 7 Dec 2026). Plain Node. Run: node stage2.test.js
+// Randomised tests use a fixed seed (override with SEED=n) and print the seed and failing inputs on failure.
+'use strict';
+const assert = require('assert');
+const fs = require('fs'), path = require('path'), cp = require('child_process');
+const C = require('./calc.js');
+const C6 = require('./calc6.js');
+const I = require('./intake.js');
+const F = require('./format.js');
+
+let passed = 0, failed = 0;
+function test(name, fn) {
+  try { fn(); passed++; console.log('  ok   ' + name); }
+  catch (e) { failed++; console.log('  FAIL ' + name + '\n       ' + (e.stack || e).split('\n').slice(0, 5).join('\n       ')); }
+}
+const SEED = Number(process.env.SEED) || 20261207;
+const rngFor = seed => { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; };
+
+// ---------------------------------------------------------------------------------------------
+console.log('NET-01 / IPV6-01: address classification from the IANA special-purpose registries');
+const A = require('./addrclass.js');
+const tsv = fn => fs.readFileSync(path.join(__dirname, 'tests', 'data', fn), 'utf8').split('\n').filter(l => l && l[0] !== '#').map(l => l.split('\t'));
+const T4 = tsv('iana-ipv4-special.tsv'), T6 = tsv('iana-ipv6-special.tsv');
+const classify4 = cidr => { const p = C.parseCidr(cidr); return A.classify4(p.start, p.end); };
+const parse6any = c => { const m = /^([^/]+)\/(\d+)$/.exec(c), ip = C6.parseIp6(m[1]), prefix = Number(m[2]), host = (1n << BigInt(128 - prefix)) - 1n, net = ip & ~host & ((1n << 128n) - 1n); return { prefix, network: net, hostMask: host }; };
+const classify6 = cidr => { const p = parse6any(cidr); return A.classify6(p.network, p.network | p.hostMask); };
+
+test('the built-in table holds every IANA IPv4 block, with the class the rules give it', () => {
+  T4.forEach(([block, name]) => {
+    const row = A.BLOCKS4.find(b => b.cidr === block); assert.ok(row, 'missing IPv4 block ' + block);
+    const want = /^Private-Use/.test(name) ? 'private' : name === 'Shared Address Space' ? 'special' : /^Documentation|^Benchmarking/.test(name) ? 'lab' : 'invalid';
+    assert.strictEqual(row.kind, want, block + ' ' + name);
+  });
+});
+test('the built-in table holds every IANA IPv6 block, with the class the rules give it', () => {
+  T6.forEach(([block, name]) => {
+    const row = A.BLOCKS6.find(b => b.cidr === block); assert.ok(row, 'missing IPv6 block ' + block);
+    const want = /^Unique-Local/.test(name) ? 'private' : /^Documentation|^Benchmarking/.test(name) ? 'lab' : 'invalid';
+    assert.strictEqual(row.kind, want, block + ' ' + name);
+  });
+});
+test('IPv4 vectors: invalid, valid private, public, documentation/lab, special', () => {
+  const k = c => classify4(c).kind;
+  ['0.0.0.0/8', '127.0.0.0/8', '127.1.0.0/16', '169.254.0.0/16', '224.0.0.0/8', '239.255.0.0/16', '240.0.0.0/8', '192.0.0.0/24', '192.88.99.0/24', '192.31.196.0/24'].forEach(c => assert.strictEqual(k(c), 'invalid', c));
+  ['10.0.0.0/8', '10.20.0.0/16', '172.16.0.0/12', '172.31.0.0/16', '192.168.0.0/16', '192.168.1.0/24'].forEach(c => assert.strictEqual(k(c), 'private', c));
+  ['8.8.0.0/16', '172.32.0.0/16', '172.15.0.0/16', '11.0.0.0/8', '192.169.0.0/16'].forEach(c => assert.strictEqual(k(c), 'public', c));
+  ['192.0.2.0/24', '198.51.100.0/24', '203.0.113.0/24', '198.18.0.0/15', '198.19.0.0/16'].forEach(c => assert.strictEqual(k(c), 'lab', c));
+  assert.strictEqual(k('100.64.0.0/10'), 'special'); assert.strictEqual(k('100.100.0.0/16'), 'special');
+});
+test('IPv4: the WHOLE parent is checked, not its first address', () => {
+  assert.strictEqual(classify4('0.0.0.0/1').kind, 'invalid');       // starts at 0.0.0.0 AND contains 127/8
+  assert.strictEqual(classify4('64.0.0.0/2').kind, 'invalid');      // 64.0.0.0 looks public but 127/8 is inside
+  assert.strictEqual(classify4('128.0.0.0/1').kind, 'invalid');     // contains 224/4 and 240/4
+  assert.strictEqual(classify4('192.0.0.0/16').kind, 'invalid');    // 192.0.0.0/24 inside
+  assert.strictEqual(classify4('10.0.0.0/7').kind, 'public');       // 10/8 private + 11/8 public
+  assert.strictEqual(classify4('172.0.0.0/8').kind, 'public');      // contains 172.16/12 but mostly public
+  assert.strictEqual(classify4('198.0.0.0/8').kind, 'lab');         // contains benchmarking and documentation plus public
+});
+test('IPv6 vectors: invalid, valid, public, documentation (2001:db8 and 3fff::/20), special', () => {
+  const k = c => classify6(c).kind;
+  ['ff00::/16', 'ff02::/16', 'fe80::/16', 'fe80::/10', '::/16', '::1/16', '1::/16', '4000::/16', '2002::/16', '2001::/32', '2001::/24', '2001:3::/32', '5f00::/16', '64:ff9b::/32', '100::/16', '8000::/16'].forEach(c => assert.strictEqual(k(c), 'invalid', c));
+  ['fd12:3456:789a::/48', 'fd00::/48', 'fc80::/48'.replace('fc80', 'fd80')].forEach(c => assert.strictEqual(k(c), 'private', c));
+  assert.strictEqual(k('fc00::/48'), 'special');                    // ULA with L=0 is not defined
+  ['2001:db8::/32', '2001:db8::/48', '3fff::/20', '3fff:1::/48', '2001:2::/48'].forEach(c => assert.strictEqual(k(c), 'lab', c));
+  ['2001:470::/48', '2a00:1450::/48', '2400::/32', '2001:200::/32'].forEach(c => assert.strictEqual(k(c), 'public', c));
+});
+test('IPv6: the whole parent is checked (a short prefix that contains reserved space is invalid)', () => {
+  assert.strictEqual(classify6('2000::/3').kind, 'invalid');        // contains Teredo, 6to4 and the IETF protocol block
+  assert.strictEqual(classify6('2000::/2').kind, 'invalid');        // 2000::/2 covers 2000::/3 and 4000::/3 (unallocated)
+  assert.strictEqual(classify6('fc00::/16').kind, 'special');
+});
+test('every result carries a plain-language reason', () => {
+  ['10.0.0.0/8', '127.0.0.0/8', '8.8.0.0/16', '203.0.113.0/24', '100.64.0.0/10'].forEach(c => { const r = classify4(c); assert.ok(r.messages.length && r.messages.every(m => m.text.length > 20), c); });
+  ['fd00::/48', 'ff00::/16', '2001:db8::/32', '2001:470::/48'].forEach(c => { const r = classify6(c); assert.ok(r.messages.length && r.messages.every(m => m.text.length > 20), c); });
+});
+test('Python oracle (ipaddress + the IANA registry copies) agrees on 6,000 seeded random parents', () => {
+  const rnd = rngFor(SEED), cases = [];
+  const rows4 = T4.map(r => C.parseCidr(r[0])).filter(p => !p.error);
+  for (let i = 0; i < 3000; i++) {
+    let net, prefix;
+    if (rnd() < 0.5) { const b = rows4[Math.floor(rnd() * rows4.length)]; prefix = Math.max(1, Math.min(30, b.prefix + Math.floor(rnd() * 13) - 6)); const off = Math.floor(rnd() * 8) * 16777216 * 0 + Math.floor((rnd() - 0.5) * 2 * Math.pow(2, 32 - prefix) * 3); net = ((b.start + off) >>> 0); }
+    else { prefix = 1 + Math.floor(rnd() * 29); net = Math.floor(rnd() * 4294967296); }
+    net = (net & C.prefixToMask(prefix)) >>> 0; cases.push({ v: 4, cidr: C.intToIp(net) + '/' + prefix, kind: classify4(C.intToIp(net) + '/' + prefix).kind });
+  }
+  const rows6 = T6.map(r => r[0]).concat(['ff00::/8', '2000::/3', 'fc00::/7', '2400::/12', '2a00::/12']);
+  for (let i = 0; i < 3000; i++) {
+    let text;
+    if (rnd() < 0.6) {
+      const b = parse6any(rows6[Math.floor(rnd() * rows6.length)]); const prefix = Math.max(16, Math.min(64, b.prefix + Math.floor(rnd() * 25) - 8));
+      const span = 1n << BigInt(128 - prefix); const jitter = BigInt(Math.floor((rnd() - 0.3) * 4)) * span; let net = b.network + jitter; if (net < 0n) net = 0n;
+      net = net & ~(span - 1n) & ((1n << 128n) - 1n); text = C6.formatIp6(net) + '/' + prefix;
+    } else { const prefix = 16 + Math.floor(rnd() * 40); let net = 0n; for (let k = 0; k < 8; k++) net = (net << 16n) | BigInt(Math.floor(rnd() * 65536)); const span = 1n << BigInt(128 - prefix); net = net & ~(span - 1n); text = C6.formatIp6(net) + '/' + prefix; }
+    cases.push({ v: 6, cidr: text, kind: classify6(text).kind });
+  }
+  const r = cp.spawnSync('python3', [path.join(__dirname, 'tests', 'oracle', 'addr_oracle.py'), String(SEED)], { input: JSON.stringify(cases), encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, 'seed ' + SEED + '\n' + r.stdout + r.stderr);
+});
+
+test('the plan refuses an invalid parent: no allocations, nothing to export; lab and special ranges plan with a warning', () => {
+  const nets = [{ name: 'A', hosts: 10, vlan: '10' }];
+  ['127.0.0.0/8', '0.0.0.0/1', '224.0.0.0/8', '169.254.0.0/16', '240.0.0.0/8', '192.0.0.0/16'].forEach(c => {
+    const r = C.plan({ parent: c, networks: nets, opts: {}, existing: [] });
+    assert.strictEqual(r.ok, false, c); assert.strictEqual(r.allocations.length, 0, c); assert.ok(r.errors.some(e => e.field === 'parent'), c);
+  });
+  [['192.0.2.0/24', /documentation/i], ['198.18.0.0/15', /benchmarking/i], ['100.64.0.0/10', /carrier-grade/i], ['8.8.0.0/16', /public address space/i]].forEach(([c, re]) => {
+    const r = C.plan({ parent: c, networks: nets, opts: {}, existing: [] });
+    assert.strictEqual(r.ok, true, c); assert.ok(r.warnings.some(w => re.test(w)), c + ' ' + r.warnings.join('|'));
+  });
+  ['10.20.0.0/16', '172.16.0.0/20', '192.168.1.0/24'].forEach(c => { const r = C.plan({ parent: c, networks: nets, opts: {}, existing: [] }); assert.strictEqual(r.ok, true, c); assert.strictEqual(r.warnings.length, 0, c + ' ' + r.warnings.join('|')); });
+});
+test('IPv6 site prefixes: invalid ranges and host bits are errors, documentation (incl. 3fff::/20) and public space warn, ULA is clean', () => {
+  ['ff00::/16', 'fe80::/16', '::/16', '1::/16', '2002::/16', '2001::/32', '2001:db8::5/48', 'fd12:3456:789a:1::/48', '2000::/12'].forEach(t => assert.ok(C6.validatePrefix(t).error, t));
+  ['2001:db8::/48', '3fff::/48', '2001:2::/48'].forEach(t => { const p = C6.validatePrefix(t); assert.ok(!p.error, t); assert.ok(p.warnings.some(w => /lab|documentation|benchmarking/i.test(w)), t); });
+  const pub = C6.validatePrefix('2a00:1450:4001::/48'); assert.ok(!pub.error && pub.warnings.some(w => /public|global unicast/i.test(w)));
+  const ula = C6.validatePrefix('fd12:3456:789a::/48'); assert.ok(!ula.error && ula.warnings.length === 0);
+  assert.ok(C6.validatePrefix('fd12:3456:789a::/57').error && /SubnetPal limit/.test(C6.validatePrefix('fd12:3456:789a::/57').error), '/57 refused as a SubnetPal design limit');
+  const r = { allocations: [], ok: true }; const out = C6.annotate(r, { enabled: true, prefix: '2001:db8::/48' }); assert.ok(out.some(w => /documentation/i.test(w)) && r.v6, 'lab prefix still plans, with a warning');
+});
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

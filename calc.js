@@ -1,8 +1,8 @@
 /* SubnetPal - subnet maths. No DOM code. Works in browsers (window.Calc) and Node (require). */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.Calc = factory();
-}(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./addrclass.js'));
+  else root.Calc = factory(root.AddrClass);
+}(typeof self !== 'undefined' ? self : this, function (AddrClass) {
   'use strict';
 
   const ROLES = ['LAN', 'Guest', 'DMZ', 'Mgmt', 'WAN', 'Transit', 'Loopback'];
@@ -114,8 +114,11 @@
       if (p.hostBits) err(`Parent block ${project.parent.trim()} has host bits set, so it is not on a network boundary. Use ${intToIp(p.network)}/${p.prefix}.`, -1, 'parent');
       if (p.prefix < 1) err('Parent block /0 is the whole internet. Use something like 10.0.0.0/8.', -1, 'parent');
       else if (p.prefix > 30) err(`Parent block /${p.prefix} is too small to subdivide. Use /30 or larger.`, -1, 'parent');
-      const isPrivate = (p.network >>> 24 === 10) || ((p.network >>> 20) === 0xAC1) || ((p.network >>> 16) === 0xC0A8) || ((p.network >>> 16) === 0xA9FE) || ((p.network >>> 22) === 0x191);
-      if (!p.hostBits && !isPrivate) warn(`Parent block ${intToIp(p.network)}/${p.prefix} is not private (RFC1918) address space. Fine if it is your public allocation.`);
+      if (!p.hostBits && p.prefix >= 1 && p.prefix <= 30) {
+        // NET-01: the WHOLE block is checked against the IANA special-purpose registries, not just its first address.
+        const cl = AddrClass.classify4(p.start, p.end), cidr = intToIp(p.network) + '/' + p.prefix;
+        cl.messages.forEach(m => { if (m.level === 'error') err(`Parent block ${cidr} cannot be used for a network plan: ${m.text}`, -1, 'parent'); else if (m.level === 'warn') warn(`Parent block ${cidr}: ${m.text}`); });
+      }
     }
 
     const o = normalizeOpts(project.opts);
