@@ -12,6 +12,14 @@ SubnetPal is one page. On a tablet or desktop the intake is a fixed left panel a
 4. The client menu at the top of the intake switches clients. Duplicate, delete and sample clients are under it. Everything saves on the device automatically and works offline after the first load.
 5. One warning banner appears at the top of the results only when something is wrong (an overlap with an existing range, the plan does not fit, or the addressing style had to fall back).
 
+## Audit fixes, 7 Dec 2026 (cache v71)
+Independent audit report: see the project files (`audit/subnetpal-audit-2026-12-07.md`). Fixed in this stage:
+- **WEB-01 web-filter categories.** 15 of 25 FortiGuard category IDs were wrong (written from memory). They now match Fortinet's published table (FortiOS 7.6.4 Log Message Reference, "FortiGuard web filter categories"). `audit.test.js` holds that table and fails if any ID or name drifts, and checks complete exported profiles. Not yet run on a FortiOS 8.0 box. Application-control category IDs are still **not verified**.
+- **DATA-01/02 saving and backups.** `store.js` (pure, tested) wraps localStorage: a failed save shows a red bar and offers a backup download; the write is read back to confirm; damaged stored data is never overwritten (the bar offers "Download the damaged data" and "Start fresh", which keeps a copy under `subnetpal.v2.damaged.<time>`). Home has **Back up all jobs** (one .json file) and **Restore from backup** (validated against a schema, all-or-nothing, never replaces an existing job; a clashing id comes in as "(restored)"). The browser is asked for persistent storage, but a backup file is the real protection.
+- **SEC-01 CLI injection.** All text from the client is cleaned before any CLI is built (control characters, so a newline cannot start a new command, even inside a `#` note); quoted values also lose `"`, `\` and `?` (help key in the console).
+- **SEC-02 CSV.** Cells starting `=`, `+`, `-`, `@`, tab or CR get a leading apostrophe so Excel/Sheets do not run them as formulas.
+- **Tests and CI.** `node audit.test.js` (hand-written expected values, fuzzing every text field of both demo clients), `node e2e/persistence.e2e.js` (needs Playwright, not a dependency), and `.github/workflows/test.yml` runs them on every push.
+
 ## Install as a PC app (Windows, Edge or Chrome)
 
 1. Open the live site in **Edge** or **Chrome** and wait for the green **Offline ready** pill.
