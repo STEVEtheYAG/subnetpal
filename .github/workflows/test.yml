@@ -9,6 +9,7 @@ jobs:
         with: { node-version: 20 }
       - run: node calc.test.js
       - run: node audit.test.js
+      - run: node stage2.test.js
   browser:
     runs-on: ubuntu-latest
     steps:
