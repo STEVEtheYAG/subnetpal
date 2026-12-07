@@ -235,6 +235,10 @@
     return L;
   };
   // Internet-facing port: DHCP from the ISP unless a static address is entered (Routes box), PING only, role WAN, alias WAN / WAN2.
+  // Brief checklist items the client has not answered that stop a technically valid config (set by the app as project.withheld = { area: [labels] }).
+  // That part is left out of the CLI and named in the notes, never guessed; networks, VLANs, DHCP, addresses and policies are still generated.
+  const held = (project, area) => { const l = project && project.withheld && project.withheld[area]; return l && l.length ? l : null; };
+  const heldNote = (area, l) => `# WITHHELD, NOT GENERATED: ${area}. Still to ask the client: ${l.join('; ')}. Nothing was guessed, so this part is left out until it is answered.`;
   const wanLines = (project, name, n) => {
     const w = Routes.wanAddr(project, n);
     return [`    edit ${q(name)}`, '        set vdom "root"', ...(w.mode === 'static' ? ['        set mode static', `        set ip ${w.ip} ${w.mask}`] : ['        set mode dhcp']),
@@ -288,10 +292,11 @@
     L.push(wans.length > 1 ? `# Internet policies use the SD-WAN zone "${Routes.SDWAN_ZONE}"; the VPN uses "${wans[0]}".` : `# Internet policies and the VPN use "${wans[0]}". Change it if your internet port differs.`);
     L.push('');
     L.push('config system interface');
-    wans.forEach((w, i) => { if (names.indexOf(w) < 0) L.push(...wanLines(project, w, i + 1)); });
+    const wanHeld = held(project, 'WAN');
+    if (!wanHeld) wans.forEach((w, i) => { if (names.indexOf(w) < 0) L.push(...wanLines(project, w, i + 1)); });
     info.forEach(({ a, name }) => L.push(...ifaceLines(a, name, parent, allocs)));
     L.push('end');
-    L.push(...Routes.sdwanLines(project));
+    if (!wanHeld) L.push(...Routes.sdwanLines(project));
 
     const dhcp = info.filter(({ a }) => a.dhcpStart);
     if (dhcp.length) {
@@ -302,7 +307,8 @@
     }
 
     // Suggested static routes the engineer has ticked (default route, blackhole). Before the policies so the paste order stays logical.
-    const rt = Routes.lines(result, project);
+    const rt = wanHeld ? [] : Routes.lines(result, project);
+    if (wanHeld) L.push('', heldNote('WAN interface setup, SD-WAN and static routes', wanHeld));
     if (rt.length) L.push('', ...rt);
 
     // Firewall address objects: one per subnet.
@@ -497,6 +503,8 @@
   // Just the static routes (the same lines the main snippet carries).
   function buildRoutesFortiOS(result, project) {
     result = scrub(result); project = scrub(project);
+    const wh = held(project, 'WAN');
+    if (wh) return ['# ===== SubnetPal static routes =====', heldNote('WAN, SD-WAN and static routes', wh)].join('\n') + '\n';
     const rt = Routes.lines(result, project);
     return ['# ===== SubnetPal static routes =====', '# ' + FORTI_NOTE, ...Routes.sdwanLines(project), ...(rt.length ? ['', ...rt] : ['# No static routes are ticked.'])].join('\n') + '\n';
   }
@@ -506,6 +514,8 @@
     result = scrub(result); project = scrub(project);
     const pool = Remote.plan(result, project);
     if (!pool) return '';
+    const rh = held(project, 'Remote access VPN');
+    if (rh) return ['# ===== SubnetPal IPsec remote access snippet =====', heldNote('Remote access VPN', rh)].join('\n') + '\n';
     const ph = phOf(ifName);
     const L = ['# ===== SubnetPal IPsec remote access snippet =====', '# ' + FORTI_NOTE, '# ' + Policy.NOTE, '# Test before applying. PSK_CHANGE_ME is a placeholder: use a random key of 12+ characters and share it securely (the app never stores it). Create the users and the RemoteStaff group first (steps 1-2 on the card).'];
     if (!pool.ok) { L.push('# ' + pool.error); return L.join('\n') + '\n'; }

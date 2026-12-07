@@ -919,3 +919,12 @@ body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !impor
 [data-theme="dark"] .savebar { background: #3a1414; color: #ffd6d6; border-color: #e05353; }
 .homegrp.backup .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
 @media print { .savebar { display: none; } }
+
+.checklist { margin: 0 0 12px; } .cllist { list-style: none; padding: 0; margin: 6px 0; }
+.cl b { font-size: 14px; font-weight: 600; } .cl { margin: 4px 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; } .clst { font-weight: 600; display: inline-block; width: 1.2em; text-align: center; }
+.clword { font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; margin-left: 4px; } .clq { opacity: .8; }
+.cl-confirmed .clst, .cl-confirmed .clword { color: var(--ok); border-color: var(--ok-line); }
+.cl-confirm { border-color: var(--warn-line); } .cl-confirm .clst, .cl-confirm .clword { color: var(--warn); border-color: var(--warn-line); }
+.cl-missing { border-color: var(--bad-line); } .cl-missing .clst, .cl-missing .clword { color: var(--bad); border-color: var(--bad-line); }
+.cl-na { opacity: .7; border-style: dashed; }
+#prepbrief ul { margin: 6px 0; } #prepbrief li { margin: 4px 0; }

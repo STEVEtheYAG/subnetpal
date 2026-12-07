@@ -93,7 +93,7 @@
   const DEVICES = /\b(?:pcs?|laptops?|desktops?|computers?|tablets?|ipads?|phones?|handsets?|printers?|copiers?|scanners?|terminals?|cameras?|access points?|aps|switch(?:es)?|tvs?|devices?|tills?|sensors?|nvr)\b/;
   const SERVERS = /\b(?:servers?|nas|apps?|application|database|domain controller)\b/;
   const SECTION_WORDS = [
-    ['networks', /network|vlan|subnet/], ['flows', /flow|rule|access|traffic|polic/], ['admin', /admin/], ['vpn', /vpn|remote/],
+    ['networks', /network|vlan|subnet/], ['admin', /admin/], ['flows', /flow|rule|access|traffic|polic/], ['vpn', /vpn|remote/],
     ['prove', /done|prove|test|accept|success|sign.?off/], ['servers', /server|app/], ['devices', /device|hardware|equipment/], ['people', /people|user|group|staff|who/],
   ];
   const SVC = [
