@@ -1,5 +1,5 @@
 /* SubnetPal - FortiGuard web categories in five groups, preset web filter profiles per network type, industry adjustments. Pure, no DOM.
-   ALL CATEGORY IDS ARE FROM MEMORY AND UNVERIFIED: check every id against its name on the lab VM before applying. window.Webcat / Node. */
+   Category IDs were checked on 7 Dec 2026 against Fortinet's FortiOS 7.6.4 Log Message Reference table "FortiGuard web filter categories" (audit.test.js holds that table and fails if an id drifts). Not yet run on a FortiOS 8.0 box. window.Webcat / Node. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.Webcat = factory();
@@ -9,20 +9,20 @@
   const ACTIONS = [{ v: 'allow', l: 'Allow' }, { v: 'warn', l: 'Warn' }, { v: 'block', l: 'Block' }];
   const ACTION_PLAIN = { allow: 'Allowed', warn: 'Allowed after a warning', block: 'Blocked' };
 
-  // id: FortiGuard category id (unverified), or null where there is no web category to put in the list.
+  // id: FortiGuard category id (official table, see above), or null where there is no web category to put in the list.
   const GROUPS = [
     { id: 'always', label: 'Block always', plain: 'Dangerous websites', says: 'Sites known for viruses, scams, fake log-in pages and ways of getting round the filter.',
-      cats: [{ id: 26, name: 'Malicious Websites' }, { id: 61, name: 'Phishing' }, { id: 62, name: 'Spam URLs' }, { id: 59, name: 'Proxy Avoidance' },
+      cats: [{ id: 26, name: 'Malicious Websites' }, { id: 61, name: 'Phishing' }, { id: 86, name: 'Spam URLs' }, { id: 59, name: 'Proxy Avoidance' },
         { id: null, name: 'Botnets', note: 'Not a web category. Turn on botnet command-and-control blocking (IPS, DNS filter or botnet protection) separately.' }] },
     { id: 'most', label: 'Block for most', plain: 'Adult and risky content', says: 'Adult material, gambling, drugs, weapons, hacking and other content that has no place on a work network.',
-      cats: [{ id: 13, name: 'Pornography' }, { id: 8, name: 'Other Adult Materials' }, { id: 12, name: 'Nudity and Risque' }, { id: 17, name: 'Gambling' }, { id: 4, name: 'Illegal or Unethical' },
-        { id: 3, name: 'Hacking' }, { id: 1, name: 'Drug Abuse' }, { id: 6, name: 'Explicit Violence' }, { id: 15, name: 'Weapons (Sales)' }] },
+      cats: [{ id: 14, name: 'Pornography' }, { id: 8, name: 'Other Adult Materials' }, { id: 13, name: 'Nudity and Risque' }, { id: 11, name: 'Gambling' }, { id: 4, name: 'Illegal or Unethical' },
+        { id: 3, name: 'Hacking' }, { id: 1, name: 'Drug Abuse' }, { id: 6, name: 'Explicit Violence' }, { id: 16, name: 'Weapons (Sales)' }] },
     { id: 'productivity', label: 'Productivity', plain: 'Time-wasters', says: 'Social media, games, shopping, dating and entertainment sites.',
-      cats: [{ id: 37, name: 'Social Networking' }, { id: 20, name: 'Games' }, { id: 35, name: 'Shopping' }, { id: 23, name: 'Entertainment' }, { id: 14, name: 'Dating' }] },
+      cats: [{ id: 37, name: 'Social Networking' }, { id: 20, name: 'Games' }, { id: 42, name: 'Shopping' }, { id: 28, name: 'Entertainment' }, { id: 15, name: 'Dating' }] },
     { id: 'bandwidth', label: 'Bandwidth', plain: 'Heavy-bandwidth sites', says: 'Video and music streaming, peer-to-peer file sharing and large software downloads, which can slow everyone down.',
-      cats: [{ id: 75, name: 'Streaming Media and Download' }, { id: 48, name: 'Peer-to-peer File Sharing' }, { id: 18, name: 'Freeware and Software Downloads' }] },
+      cats: [{ id: 25, name: 'Streaming Media and Download' }, { id: 72, name: 'Peer-to-peer File Sharing' }, { id: 19, name: 'Freeware and Software Downloads' }] },
     { id: 'business', label: 'Business-critical allow', plain: 'Business tools', says: 'Online file storage, web email and cloud business applications.',
-      cats: [{ id: 52, name: 'File Sharing and Storage' }, { id: 53, name: 'Web-based Email' }, { id: 54, name: 'Business' }, { id: 57, name: 'Information Technology' }] },
+      cats: [{ id: 24, name: 'File Sharing and Storage' }, { id: 23, name: 'Web-based Email' }, { id: 49, name: 'Business' }, { id: 52, name: 'Information Technology' }] },
   ];
   const GROUP_IDS = GROUPS.map(g => g.id);
   const groupOf = id => GROUPS.find(g => g.id === id) || null;

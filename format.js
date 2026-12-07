@@ -15,7 +15,12 @@
 
   const rng = (a, b) => (a && b ? `${a} - ${b}` : '');
   const usable = a => (a.prefix === 32 ? a.firstUsable : rng(a.firstUsable, a.lastUsable));
-  const csvCell = v => { const s = String(v == null ? '' : v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  // SEC-02 (7 Dec audit): a cell that starts with = + - @ tab or CR is run as a formula by Excel/Sheets, so it gets a leading apostrophe. Plain numbers are left alone.
+  const csvCell = v => {
+    let s = String(v == null ? '' : v);
+    if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
   const mdCell = v => String(v == null ? '' : v).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -80,7 +85,13 @@
   }
 
   // ---------- FortiOS ----------
-  const q = s => '"' + String(s).replace(/"/g, '') + '"';
+  // SEC-01 (7 Dec audit): user text must never change the shape of a CLI command. Control characters (a newline would start a new command, even inside a "#" note) become a space;
+  // quotes, backslashes and "?" (help key when pasted into the console) are dropped from quoted values.
+  const CTRL = /[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g;
+  const clean = s => String(s == null ? '' : s).replace(CTRL, ' ');
+  const q = s => '"' + clean(s).replace(/["\\?]/g, '') + '"';
+  // Deep copy with every string cleaned. The CLI builders start from this, so no field (name, note, site, policy text...) can inject a line.
+  const scrub = v => typeof v === 'string' ? clean(v) : Array.isArray(v) ? v.map(scrub) : v && typeof v === 'object' ? Object.keys(v).reduce((o, k) => { o[k] = scrub(v[k]); return o; }, {}) : v;
   const fname = s => String(s).replace(/[^A-Za-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   const sanitizeIf = s => String(s).replace(/[^A-Za-z0-9_.-]/g, '_').slice(0, 15);
 
@@ -154,7 +165,7 @@
       if (p.app) { e.app = 'SP_App_' + (apps.length + 1); apps.push({ name: e.app, a: p.app }); }
     });
     if (webs.length) {
-      L.push('', '# Website filtering. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. FortiGuard category IDs are UNVERIFIED (from memory). SAFER: build the profile in the GUI (Security Profiles > Web Filter), then read the real IDs back with: show webfilter profile. Do not paste these IDs blind.');
+      L.push('', '# Website filtering. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. FortiGuard category IDs follow the table Fortinet publishes (FortiOS 7.6.4 log reference); not yet run on FortiOS 8.0, so check each ID against its name in the GUI. SAFER: build the profile in the GUI (Security Profiles > Web Filter), then read the real IDs back with: show webfilter profile. Do not paste these IDs blind.');
       L.push('# Web filtering needs a FortiGuard licence. Blocking HTTPS sites by category with certificate inspection is done from the site name; a block or warning page may only display with deep inspection (unverified; Warn pages probably need deep inspection over HTTPS). Antivirus, IPS and DNS filter use the built-in "default" profiles. Category blocking on the Servers network can break OS and vendor updates.');
       if (webs.some(x => x.w)) {
         L.push('config webfilter urlfilter');
@@ -175,7 +186,7 @@
         (w ? (w.cats || []).filter(Boolean) : []).forEach(c => idMap.set(Number(c), (Policy.WEB_CATS.find(x => x.id === Number(c)) || {}).l || 'category'));
         if (f) { Webcat.entries(f.groups).forEach(x => idMap.set(x.id, x.name)); Webcat.notes(f.groups).forEach(n => notes.add(n)); }
       });
-      if (idMap.size) L.push('# Category IDs used below and the category each one is MEANT to be (UNVERIFIED, from memory): ' + Array.from(idMap).sort((a, b) => a[0] - b[0]).map(([id, n]) => `${id} ${n}`).join(', ') + '.');
+      if (idMap.size) L.push('# Category IDs used below and the category each one is MEANT to be (from the table Fortinet publishes, check each in the GUI): ' + Array.from(idMap).sort((a, b) => a[0] - b[0]).map(([id, n]) => `${id} ${n}`).join(', ') + '.');
       notes.forEach(n => L.push('# ' + n));
       webs.forEach(({ name, w, f, used }) => L.push(`# ${name} (${f ? Webcat.label(f.preset) + ': ' + Webcat.summary(f.groups) : 'your own site and category lists'}). Used by: ${used.join(', ')}.`));
       L.push('config webfilter profile');
@@ -194,7 +205,7 @@
       L.push('end');
     }
     if (apps.length) {
-      L.push('', '# Application control. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. Category IDs are unverified.');
+      L.push('', '# Application control. Verify profile and setting names against the FortiOS 8.0 docs and the lab VM. Application category IDs are NOT verified against Fortinet documentation.');
       L.push('config application list');
       apps.forEach(({ name, a }) => {
         const cats = (a.cats || []).filter(Boolean);
@@ -257,6 +268,7 @@
 
   // ifName: the single interface-name placeholder the user edits.
   function buildFortiOS(result, project, ifName, opts) {
+    result = scrub(result); project = scrub(project);
     const idOff = (opts && opts.idOffset) || 0;
     const ph = phOf(ifName);
     const allocs = result.allocations;
@@ -430,6 +442,7 @@
 
   // Just the address objects, profiles and policies from the main snippet (interfaces and DHCP left out).
   function buildPolicyFortiOS(result, project, ifName, opts) {
+    result = scrub(result); project = scrub(project);
     const full = buildFortiOS(result, project, ifName, opts);
     const i = full.indexOf('config firewall address\n');
     const head = ['# ===== SubnetPal policies =====', '# ' + FORTI_NOTE, '# ' + Policy.NOTE,
@@ -482,12 +495,14 @@
 
   // Just the static routes (the same lines the main snippet carries).
   function buildRoutesFortiOS(result, project) {
+    result = scrub(result); project = scrub(project);
     const rt = Routes.lines(result, project);
     return ['# ===== SubnetPal static routes =====', '# ' + FORTI_NOTE, ...(rt.length ? rt : ['# No static routes are ticked.'])].join('\n') + '\n';
   }
 
   // ---------- IPsec remote access (dial-up) ----------
   function buildRemoteFortiOS(result, project, ifName) {
+    result = scrub(result); project = scrub(project);
     const pool = Remote.plan(result, project);
     if (!pool) return '';
     const ph = phOf(ifName);
@@ -623,7 +638,7 @@
         'foreach ($l in $lines) {', "  $e = $l -replace '([+^%~(){}\\[\\]])', '{$1}'", "  [System.Windows.Forms.SendKeys]::SendWait($e + '{ENTER}')", '  Start-Sleep -Milliseconds 250', '}', 'Write-Host "Done."']).join('\r\n') + '\r\n';
   };
   return {
-    cliForPaste, cliTyper, FORTI_NOTE, WAN_IF, wanIf, FORTI_ROLE, fname, ifaceNames, portPlan, parentPort, portPool, isPlain, ifaceLines, dhcpLines, HANDOVER_HEAD, usable, rng, toCSV, toMarkdown, toText, toFortiOS, toPolicyFortiOS, toRemoteFortiOS, toRoutesFortiOS, routesNotes, toFortiOSRaw, toPolicyFortiOSRaw, toRemoteFortiOSRaw, fortiNotes, policyNotes, remoteNotes, cliOnly, notesOnly, dhcpId, POL_ID0, POL6_ID0, VPNPOL_ID0, dnsOf, okIp, handoverRows, handoverCells,
+    q, csvCell, scrub, cliForPaste, cliTyper, FORTI_NOTE, WAN_IF, wanIf, FORTI_ROLE, fname, ifaceNames, portPlan, parentPort, portPool, isPlain, ifaceLines, dhcpLines, HANDOVER_HEAD, usable, rng, toCSV, toMarkdown, toText, toFortiOS, toPolicyFortiOS, toRemoteFortiOS, toRoutesFortiOS, routesNotes, toFortiOSRaw, toPolicyFortiOSRaw, toRemoteFortiOSRaw, fortiNotes, policyNotes, remoteNotes, cliOnly, notesOnly, dhcpId, POL_ID0, POL6_ID0, VPNPOL_ID0, dnsOf, okIp, handoverRows, handoverCells,
     docModel, toHandoverDoc, toHandoverMarkdown: toHandoverDoc, toHandoverHTML,
   };
 }));

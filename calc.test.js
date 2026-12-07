@@ -1121,11 +1121,11 @@ test('industry presets adjust the defaults: school blocks social media, clinic b
   const fo = F.toFortiOSRaw(office.r, office.p, 'port5');
   assert.ok(/set category 37\s+set action warning/.test(fo));                                                                       // office staff: social media only warns (IoT and servers still block it)
 });
-test('FortiOS: profiles are exported with every category id marked unverified, shared when identical, attached to accept policies only', () => {
+test('FortiOS: profiles are exported with every category id exported with their names, shared when identical, attached to accept policies only', () => {
   const { r, p } = webClient({});
   const f = F.toFortiOSRaw(r, p, 'port5');
   assert.ok(/config webfilter profile[\s\S]*edit "SP_Web_1"[\s\S]*config ftgd-wf[\s\S]*config filters[\s\S]*set category 26\s+set action block/.test(f));
-  assert.ok(/UNVERIFIED/.test(f) && /26 Malicious Websites/.test(f) && /Botnets: Not a web category/.test(f));
+  assert.ok(/Fortinet publishes/.test(f) && /26 Malicious Websites/.test(f) && /Botnets: Not a web category/.test(f));
   assert.ok(/set category 37\s+set action warning/.test(f));                                      // office staff: Productivity warns
   const pol = f.slice(f.indexOf('config firewall policy\n'));
   assert.ok(/set name "SP_Staff_LAN_to_internet"[\s\S]*?set utm-status enable[\s\S]*?set ssl-ssh-profile "certificate-inspection"[\s\S]*?set webfilter-profile "SP_Web_\d+"/.test(pol));
@@ -1230,7 +1230,7 @@ test('demos run end to end: plan, diagram, policies, web filters, exports, repor
   I.DEMO_KEYS.forEach(k => {
     const d = demo(k), { r, p } = d;
     const f = F.toFortiOSRaw(r, p, 'port5'); assert.ok(!/# Skipped/.test(f), k); assert.ok(f.includes(F.FORTI_NOTE) && /PLACEHOLDER: "port5"/.test(f));
-    assert.ok(/config webfilter profile/.test(f) && /UNVERIFIED/.test(f) && /set name "SP_Final_deny"/.test(f), k);
+    assert.ok(/config webfilter profile/.test(f) && /Fortinet publishes/.test(f) && /set name "SP_Final_deny"/.test(f), k);
     const names = [...f.matchAll(/set name "(SP_[^"]{1,35})"/g)].map(m => m[1]); assert.strictEqual(new Set(names).size, names.length, k + ' duplicate names');
     assert.ok(F.toCSV(r, p).split('\n').length > r.allocations.length && F.toText(r, p).length > 100 && F.toHandoverDoc(r, p).includes('Site profile'), k);
     assert.ok(F.toPolicyFortiOSRaw(r, p, 'port5').includes('config firewall policy'));
@@ -1399,7 +1399,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v70'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v71'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1451,7 +1451,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v70/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v71/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);

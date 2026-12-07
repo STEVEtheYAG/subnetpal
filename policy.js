@@ -28,7 +28,7 @@
   // FortiGuard web category and application category IDs. Unverified: check them on the lab VM.
   const WEB_CATS = [
     { id: 26, l: 'Malicious Websites' }, { id: 61, l: 'Phishing' }, { id: 59, l: 'Proxy Avoidance' }, { id: 37, l: 'Social Networking' },
-    { id: 17, l: 'Gambling' }, { id: 20, l: 'Games' }, { id: 75, l: 'Streaming Media and Download' },
+    { id: 11, l: 'Gambling' }, { id: 20, l: 'Games' }, { id: 25, l: 'Streaming Media and Download' },
   ];
   const APP_CATS = [
     { id: 2, l: 'P2P' }, { id: 3, l: 'VoIP' }, { id: 5, l: 'Video/Audio' }, { id: 6, l: 'Proxy' }, { id: 7, l: 'Remote.Access' },
