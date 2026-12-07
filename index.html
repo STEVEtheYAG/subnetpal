@@ -230,6 +230,7 @@
             <p class="hint exp">Type or paste anything about the client: people, devices, servers, VLANs, who needs to reach what. Saved as you type. SubnetPal reads it with simple rules, here on this device (no AI, nothing sent), and fills in the steps.</p>
             <textarea id="prepnotes" class="prepnotes" rows="18" spellcheck="true" maxlength="40000" aria-label="Client notes" placeholder="e.g.&#10;12 staff, 2 printers, guest wifi for 30 phones&#10;VLAN 20 Servers: Xero server, NAS. Size for 6&#10;Staff -> Servers: allow SMB, RDP&#10;Guest -> All internal: deny&#10;3 remote users on FortiClient VPN"></textarea>
           </section>
+          <section class="bcard" id="prepbrief" aria-label="From the brief" hidden></section>
           <section class="bcard" aria-label="Prepare steps">
             <h3 class="bh">Prepare steps</h3>
             <p class="hint exp">Work down the list before building. Each step shows what was found in your notes; Send to build adds it to the plan. Ticks are saved with this client.</p>
@@ -389,7 +390,7 @@
         <p class="sectionsum" id="sum-lab">FortiOS 8.0.2 practice mock · test a build before the real FortiGate</p>
         <p class="hint exp">A practice copy of the FortiGate GUI, offline. Use <b>Send to Lab</b> next to any FortiOS CLI to type it into the mock's CLI console, then check the result in the GUI. The mock saves its own config in this browser; reset it with <span class="mono">execute factoryreset</span> in its console.</p>
         <div class="btnrow labbar"><button type="button" class="btn sm" id="labcli">Open CLI console</button><button type="button" class="btn sm" id="labforti">Send full build</button><a class="btn sm" href="lab/index.html" target="subnetpal-lab">Open in its own window</a></div>
-        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=80"></iframe>
+        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=81"></iframe>
       </div>
     </section>
   </main>
@@ -397,7 +398,7 @@
 </div>
 <div id="labsplit" class="labsplit" aria-label="FortiOS Lab (split view)">
   <div id="labdiv" class="labdiv" role="separator" aria-orientation="vertical" aria-label="Resize the Lab (drag, or arrow keys)" tabindex="0"></div>
-  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=80"></iframe>
+  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=81"></iframe>
 </div>
 
 <dialog id="carddlg" class="dlg" aria-labelledby="cardtitle">

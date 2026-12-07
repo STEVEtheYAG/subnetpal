@@ -169,13 +169,23 @@
     $('#briefMarked').innerHTML = Brief.highlight($('#briefText').value, r.terms).map(x => x.mark ? `<mark>${esc(x.t)}</mark>` : esc(x.t)).join('');
     $('#briefN').textContent = r.count;
     const n = { stated: 0, inferred: 0, conflict: 0 }; r.fields.forEach(f => { n[f.status]++; });
-    $('#briefFound').innerHTML = `<p class="hint">${n.stated} stated, ${n.inferred} inferred, ${n.conflict} in conflict. Stated items are ticked. Tick an Inferred or Conflict item only after you have checked it (correct the value first). Unticked items are not used for the build and are kept with the job as client questions.</p>` +
+    const sm = r.summary;
+    $('#briefCreate').textContent = sm.outstanding ? `Continue with outstanding questions (${sm.outstanding})` : 'Create job from brief';
+    $('#briefFound').innerHTML = checklistHtml(r) + `<p class="hint">${n.stated} stated, ${n.inferred} inferred, ${n.conflict} in conflict. Stated items are ticked. Tick an Inferred or Conflict item only after you have checked it (correct the value first). Unticked items are not used for the build and are kept with the job as client questions.</p>` +
       r.groups.map(g => `<h4>${esc(g.title)}</h4>` + g.items.map(i => {
         const f = i.key && r.fields.find(x => x.key === i.key);
         if (f) return cfRow(f, 'bf');
         return `<div class="crow st-${i.status}"><div class="crowhead"><b>${esc(i.label)}</b>${i.value ? ': ' + esc(i.value) : ''}${badge('sbadge-' + i.status, Contract.STATUS_LABEL[i.status])}</div><p class="cnote">Read from the notes layout. Not applied here: add it on the Prepare tab.</p></div>`;
       }).join('')).join('') +
       (r.missing.length ? `<p class="hint">Not in the brief (left blank, not read as No): ${esc(r.missing.map(m => m.label).join(', '))}.</p>` : '');
+  }
+  // The missing-information checklist: icon + words + colour, so no status relies on colour alone.
+  function checklistHtml(r) {
+    const sm = r.summary, L = Brief.ST_LABEL, I = Brief.ST_ICON;
+    const row = i => `<li class="cl cl-${i.status}"><span class="clst" aria-hidden="true">${I[i.status]}</span> <b>${esc(i.label)}</b> <span class="clword">${esc(L[i.status])}${i.conflict ? ' (conflict)' : ''}</span>${i.quote ? ` <i class="clq">"${esc(i.quote)}"</i>` : ''}${i.reason && i.status !== 'confirmed' ? ` <span class="hint">${esc(i.reason)}</span>` : ''}</li>`;
+    const order = ['missing', 'confirm', 'confirmed', 'na'];
+    return `<div class="checklist"><h4>Is the brief ready to build from?</h4><p class="hint">${sm.confirmed} confirmed, ${sm.confirm} to confirm${sm.conflict ? ` (${sm.conflict} in conflict)` : ''}, ${sm.missing} missing, ${sm.na} not applicable. Only what this job needs is asked for. ` +
+      (sm.outstanding ? 'You can continue anyway: unanswered items become client questions and nothing is guessed.' : 'Nothing outstanding.') + `</p><ul class="cllist">${order.map(st => r.checklist.filter(i => i.status === st).map(row).join('')).join('')}</ul></div>`;
   }
   // Read the review rows (data-bf / data-cf), apply ticked ones, keep the rest as open client questions. Returns { done, open } or { bad }.
   function applyReview(c, res, attr, box) {
@@ -191,8 +201,9 @@
     if (bad.length) return { bad };
     const done = Contract.apply(c, items), rv = Contract.review(fields, res.missing);
     const prev = (c.brief && c.brief.open || []).filter(o => !rv.open.some(x => x.key === o.key) && !items.some(x => x.key === o.key));
-    c.brief = { v: 1, at: new Date().toISOString(), open: prev.concat(rv.open), questions: rv.questions, assumptions: rv.assumptions };
-    return { done, open: rv.open };
+    const rec = Brief.record(res, fields, items.map(i => i.key), prev, rv);
+    c.brief = rec.brief;
+    return { done, open: rec.added };
   }
   function renderHome() {
     const g = Home.group(store.clients);
@@ -217,9 +228,10 @@
       if (probe.bad) { $('#briefMsg').textContent = 'Fix these values first: ' + probe.bad.join(', ') + '.'; return; }
       addClient(Intake.newClient('New client'));
       const { done, open } = applyReview(cur(), briefRes, 'bf', $('#briefFound'));
+      const pr = prep(); pr.text = Brief.mergeNotes(pr.text, Brief.notes(briefRes)).slice(0, 40000);
       Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
       const nc = open.filter(o => o.status === 'conflict').length;
-      enterSetup(false); toast(`Job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.${open.length ? ` ${open.length} open question${open.length === 1 ? '' : 's'}${nc ? ` (${nc} conflict${nc === 1 ? '' : 's'})` : ''} kept under Things to review.` : ''}`);
+      enterSetup(false); toast(`Draft job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.${open.length ? ` ${open.length} open question${open.length === 1 ? '' : 's'}${nc ? ` (${nc} conflict${nc === 1 ? '' : 's'})` : ''} kept under Things to review.` : ''}`);
     });
     $('#home').addEventListener('click', e => {
       const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]');
@@ -460,20 +472,35 @@
     $('#portsum').textContent = pp && pp.pool.length ? `Ports: ${pp.pool.length} available (${pp.pool[0]} to ${pp.pool[pp.pool.length - 1]}), ${pp.free.length} free${pp.wans && pp.wans.length ? '. WAN: ' + pp.wans.join(', ') : ''}${pp.vlans ? '. VLANs ride on ' + pp.parent : ''}.` : 'Optional. Leave empty and the CLI keeps a PORT_CHANGE_ME placeholder.';
     const bk = Contract.blockers(cur().brief);
     if (bk.length) items.unshift(`Brief conflict not settled: ${bk.map(o => o.label + ' (affects ' + o.area + ')').join(', ')}. Check with the client, set the value in the intake, then press Settled below. Until then the CLI for those parts may be wrong.`);
+    const inc = Brief.incomplete(cur().brief);
+    if (inc.length) items.unshift(`Brief incomplete: ${inc.map(o => o.label + ' (affects ' + o.area + ')').join(', ')}. The CLI for those parts is marked INCOMPLETE until the client answers; nothing was guessed.`);
     const open = ((cur().brief && Array.isArray(cur().brief.open) && cur().brief.open) || []).filter(o => o && typeof o === 'object' && o.key && !o.resolved);
     $('#warn').innerHTML = (items.length ? `<div class="banner"><b>Things to review</b><ul>${items.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '') +
       (open.length ? `<details class="banner briefq"${bk.length ? ' open' : ''}><summary><b>Open client questions from the brief (${open.length})</b></summary><ul>${open.map(o => `<li>${badge('sbadge-' + o.status, o.status === 'missing' ? 'Not in brief' : Contract.STATUS_LABEL[o.status])} <b>${esc(o.label)}</b>${o.value ? ': ' + esc(o.value) : ''}${o.quote ? ` <i>"${esc(o.quote)}"</i>` : ''}${(o.alts || []).length ? ' Also: ' + esc(o.alts.join(' | ')) : ''} <button type="button" class="btn sm" data-briefok="${esc(o.key)}">Settled</button></li>`).join('')}</ul><button type="button" class="btn sm" id="briefCopyQ">Copy questions for the client</button></details>` : '');
   }
   function bindBriefQ() {
-    $('#warn').addEventListener('click', async e => {
+    [$('#warn'), $('#prepbrief')].forEach(box => box.addEventListener('click', async e => {
       const c = cur(), b = c && c.brief; if (!b) return;
       const ok = e.target.closest('[data-briefok]'); if (!Array.isArray(b.open)) return;
-      if (ok) { const o = b.open.find(x => x.key === ok.dataset.briefok && !x.resolved); if (o) { o.resolved = new Date().toISOString(); touch(); renderWarn(); save(); } return; }
-      if (e.target.closest('#briefCopyQ')) {
+      if (ok) { const o = b.open.find(x => x.key === ok.dataset.briefok && !x.resolved); if (o) { o.resolved = new Date().toISOString(); touch(); renderWarn(); renderPrepBrief(); save(); } return; }
+      if (e.target.closest('#briefCopyQ, #briefCopyQ2')) {
         const lines = b.open.filter(o => !o.resolved && o.q).map(o => '- ' + o.q);
         toast((await copy(['Questions about the brief:'].concat(lines).join('\n'))) ? `Copied ${lines.length} question${lines.length === 1 ? '' : 's'}` : 'Copy was blocked.');
       }
-    });
+    }));
+  }
+  // Prepare tab: the three brief sections that live on the job (not copied into the notes box, so there is one source for each).
+  function renderPrepBrief() {
+    const el = $('#prepbrief'), b = cur() && cur().brief; if (!el) return;
+    if (!b || !(b.confirmed && b.confirmed.length || b.assumptions && b.assumptions.length || b.open && b.open.length)) { el.hidden = true; el.innerHTML = ''; return; }
+    const conf = b.confirmed || [], ass = b.assumptions || [], open = (b.open || []).filter(o => o && o.key);
+    const list = (h, items) => `<h4>${h} (${items.length})</h4>` + (items.length ? `<ul>${items.join('')}</ul>` : '<p class="hint">None.</p>');
+    el.hidden = false;
+    el.innerHTML = `<h3 class="bh">From the brief</h3><p class="hint exp">Kept with this job. Answer or settle questions here; the VLANs, flows, hardware and admin lines from the brief are in the notes above.</p>` +
+      list('Confirmed client requirements', conf.map(x => `<li><b>${esc(x.label)}</b>: ${esc(x.value)}${x.quote ? ` <i>"${esc(x.quote)}"</i>` : ''}</li>`)) +
+      list('Assumptions requiring confirmation', ass.map(x => `<li>${esc(x)}</li>`)) +
+      list('Outstanding client questions', open.filter(o => !o.resolved).map(o => `<li>${badge('sbadge-' + o.status, o.status === 'missing' ? 'Not in brief' : Contract.STATUS_LABEL[o.status])} ${esc(o.q || o.label)} <button type="button" class="btn sm" data-briefok="${esc(o.key)}">Settled</button></li>`)) +
+      (open.some(o => !o.resolved) ? '<button type="button" class="btn sm" id="briefCopyQ2">Copy questions for the client</button>' : '');
   }
   function renderSummaries() {
     const c = cur(), ok = result.ok, n = ok ? result.allocations.length : 0;
@@ -726,7 +753,7 @@
     if (!result || !result.ok) return '';
     const p = project();
     const bk = Contract.blockers(cur().brief), pre = bk.length ? `WARNING: brief conflict not settled (${bk.map(o => o.label).join(', ')}). Check with the client before using this CLI.\n\n` : '';
-    return pre + (kind === 'forti' ? Fmt.fortiNotes(result, p, p.ifName) : kind === 'polcli' ? Fmt.policyNotes(result, p, p.ifName) : kind === 'remote' ? Fmt.remoteNotes(result, p, p.ifName) : kind === 'routes' ? Fmt.routesNotes(result, p) : '');
+    return pre + Brief.incompleteNote(cur().brief) + (kind === 'forti' ? Fmt.fortiNotes(result, p, p.ifName) : kind === 'polcli' ? Fmt.policyNotes(result, p, p.ifName) : kind === 'remote' ? Fmt.remoteNotes(result, p, p.ifName) : kind === 'routes' ? Fmt.routesNotes(result, p) : '');
   }
   function renderExport() {
     $$('.subtabs button').forEach(b => b.classList.toggle('on', b.dataset.out === outView));
@@ -928,6 +955,7 @@
     const ta = $('#prepnotes'); if (ta !== document.activeElement || prepFor !== c.id) ta.value = pr.text;
     renderSteps();
     renderDetails();
+    renderPrepBrief();
     if (prepFor !== c.id) { prepFor = c.id; if (board) board.reload(); }
     if (!board) board = Draw.mount($('#drawbox'), { load: () => prep().board, save: b => { prep().board = b; touch(); renderSummaries(); }, fileName: () => 'subnetpal-sketch-' + ((cur().name || 'client').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client') });
   }
@@ -1497,7 +1525,7 @@
       const g = guideFor(b.dataset.opencli); if (!g) return;
       const d = $('#clidlg');
       $('#clititle').textContent = 'FortiOS CLI: ' + (g.alias || 'Remote staff VPN');
-      $('#clitext').value = Fmt.cliForPaste(g.cli); const bk = Contract.blockers(cur().brief); $('#clinotes').textContent = (bk.length ? `WARNING: brief conflict not settled (${bk.map(o => o.label).join(', ')}). Check with the client before using this CLI.\n\n` : '') + (g.cliNotes || ''); if (bk.length) $('#clinotes').parentNode.open = true; d.returnFocusTo = b;
+      $('#clitext').value = Fmt.cliForPaste(g.cli); const bk = Contract.blockers(cur().brief); $('#clinotes').textContent = (bk.length ? `WARNING: brief conflict not settled (${bk.map(o => o.label).join(', ')}). Check with the client before using this CLI.\n\n` : '') + Brief.incompleteNote(cur().brief) + (g.cliNotes || ''); if (bk.length) $('#clinotes').parentNode.open = true; d.returnFocusTo = b;
       if (d.showModal) d.showModal(); else d.setAttribute('open', '');
       $('#clitext').focus(); $('#clitext').select();
     });

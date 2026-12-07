@@ -10,6 +10,7 @@ jobs:
       - run: node calc.test.js
       - run: node audit.test.js
       - run: node stage2.test.js
+      - run: node stage3.test.js
       - run: node tests/projects.test.js
   browser:
     runs-on: ubuntu-latest
@@ -22,3 +23,4 @@ jobs:
       - run: node e2e/persistence.e2e.js
       - run: node e2e/lab.e2e.js
       - run: node e2e/brief.e2e.js
+      - run: node e2e/checklist.e2e.js
