@@ -703,7 +703,11 @@
       try { localStorage.setItem('subnetpal.split', v ? '1' : '0'); } catch (e) { /* just not remembered */ }
       applySplit(v);
     });
-    WIDE.addEventListener('change', () => applySplit(document.body.classList.contains('split')));
+    WIDE.addEventListener('change', () => {
+      const wasSplit = document.body.classList.contains('split');
+      applySplit(wasSplit);
+      if (wasSplit && !WIDE.matches) setOpen('lab', true);   // window shrank below 1100px: keep the Lab in view as the Lab tab
+    });
     window.addEventListener('resize', () => { if (splitOn()) labWidth(parseInt(document.body.style.getPropertyValue('--labw'), 10)); });
     const div = $('#labdiv'), keep = v => { try { localStorage.setItem('subnetpal.labw', String(v)); } catch (e) { /* not remembered */ } };
     div.addEventListener('pointerdown', e => { e.preventDefault(); div.setPointerCapture(e.pointerId); document.body.classList.add('labdrag'); });
