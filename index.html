@@ -35,6 +35,8 @@
   </div>
 </header>
 
+<div id="savebar" class="savebar" role="alert" hidden></div>
+
 <main id="brief" class="home brief" aria-label="New job: brief" hidden>
   <div class="homehead"><h2>New job</h2><button id="briefBlank" class="btn" type="button">Start without a brief</button></div>
   <p class="hint"><b>Stays on this device.</b> The brief is read here in the browser only. It is not uploaded and not saved, and it is cleared when you leave this screen. Paste text or choose a .pdf, .docx or .txt file.</p>
@@ -51,6 +53,11 @@
   <section class="homegrp"><h3>Current jobs <span class="badge" id="homeCurN">0</span></h3><div id="homeCur" class="joblist"></div></section>
   <section class="homegrp"><h3>Past completed jobs <span class="badge" id="homeDoneN">0</span></h3><div id="homeDone" class="joblist"></div></section>
   <p class="hint">Jobs are saved on this device only. A job moves to Past when you press Mark complete.</p>
+  <section class="homegrp backup"><h3>Back up</h3>
+    <p class="hint">Browsers can lose saved data (storage full, private browsing, cleared site data). A backup file is the only copy that is yours. Restoring adds jobs and never replaces existing ones.</p>
+    <div class="btnrow"><button id="btnBackup" class="btn" type="button">Back up all jobs</button><button id="btnRestore" class="btn" type="button">Restore from backup</button><input type="file" id="restoreFile" accept=".json,application/json" hidden aria-label="Choose a backup file"></div>
+    <p id="backupInfo" class="hint"></p><p id="restoreMsg" class="hint" role="status"></p>
+  </section>
 </main>
   <aside id="side" class="side" aria-label="Client information">
 <div class="sideclip"><div class="sidein">
@@ -381,7 +388,7 @@
         <p class="sectionsum" id="sum-lab">FortiOS 8.0.2 practice mock · test a build before the real FortiGate</p>
         <p class="hint exp">A practice copy of the FortiGate GUI, offline. Use <b>Send to Lab</b> next to any FortiOS CLI to type it into the mock's CLI console, then check the result in the GUI. The mock saves its own config in this browser; reset it with <span class="mono">execute factoryreset</span> in its console.</p>
         <div class="btnrow labbar"><button type="button" class="btn sm" id="labcli">Open CLI console</button><button type="button" class="btn sm" id="labforti">Send full build</button><a class="btn sm" href="lab/index.html" target="subnetpal-lab">Open in its own window</a></div>
-        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=70"></iframe>
+        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=71"></iframe>
       </div>
     </section>
   </main>
@@ -389,7 +396,7 @@
 </div>
 <div id="labsplit" class="labsplit" aria-label="FortiOS Lab (split view)">
   <div id="labdiv" class="labdiv" role="separator" aria-orientation="vertical" aria-label="Resize the Lab (drag, or arrow keys)" tabindex="0"></div>
-  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=70"></iframe>
+  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=71"></iframe>
 </div>
 
 <dialog id="carddlg" class="dlg" aria-labelledby="cardtitle">
@@ -419,6 +426,7 @@
 <script src="prepare.js"></script>
 <script src="draw.js"></script>
 <script src="intake.js"></script>
+<script src="store.js"></script>
 <script src="groups.js"></script>
 <script src="format.js"></script>
 <script src="guide.js"></script>

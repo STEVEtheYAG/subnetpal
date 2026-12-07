@@ -905,3 +905,10 @@ body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !impor
 .briefmarked mark { background: color-mix(in srgb, var(--accent, #4f46e5) 25%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
 .briefout h3 { margin: 0 0 6px; font-size: 14px; } .briefout h4 { margin: 12px 0 4px; font-size: 13px; }
 .foundlist { margin: 0; padding-left: 18px; font-size: 13px; }
+
+/* DATA-01/02: the bar that shows when saving fails or stored data is damaged */
+.savebar { position: sticky; top: 0; z-index: 30; padding: 10px 16px; background: #fde8e8; color: #7a1010; border-bottom: 2px solid #c53030; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.savebar[hidden] { display: none; }
+[data-theme="dark"] .savebar { background: #3a1414; color: #ffd6d6; border-color: #e05353; }
+.homegrp.backup .btnrow { display: flex; flex-wrap: wrap; gap: 8px; }
+@media print { .savebar { display: none; } }

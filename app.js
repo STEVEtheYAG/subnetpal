@@ -2,7 +2,6 @@
   'use strict';
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
-  const KEY = 'subnetpal.v2';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const color = i => `hsl(${(i * 47 + 205) % 360} 62% 58%)`;
   const rng = Fmt.rng;
@@ -10,16 +9,65 @@
   const isPhone = () => matchMedia('(max-width: 899px)').matches;
 
   // ---------- storage ----------
-  let store = { current: null, clients: {} };
-  function load() {
-    try {
-      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-      if (raw && raw.clients) { store = raw; if (!store.clients[store.current]) store.current = null; }
-    } catch (e) { /* ignore */ }
-  }
+  // Storage session (store.js): saves are checked and reported, damaged data is kept and never overwritten, backups are validated.
+  let session;
+  try { session = Store.open(window.localStorage, { migrate: Intake.migrate }); } catch (e) { session = Store.open({ getItem() { throw e; }, setItem() { throw e; } }, {}); }
+  const store = session.data;           // restore / start-fresh change it in place, so this stays the live object
+  function load() { renderSaveBar(); }
   let saveT;
   function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
-  function saveNow() { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode / full */ } }
+  function saveNow() {
+    const was = session.lastError, r = session.save();
+    if (r.ok && !persistAsked) { persistAsked = true; try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* not available */ } }
+    if (was !== session.lastError) renderSaveBar();
+    return r;
+  }
+  let persistAsked = false;
+  // The bar stays up until a save works (or, for damaged data, until the person decides). It always offers a backup file.
+  function renderSaveBar() {
+    const bar = $('#savebar'); if (!bar) return;
+    const bad = session.state === 'corrupt' || session.state === 'unavailable' || !!session.lastError;
+    bar.hidden = !bad; if (!bad) return;
+    const dmg = session.state === 'corrupt';
+    bar.innerHTML = `<b>${dmg ? 'Saved data is damaged.' : 'Not saved.'}</b> ${esc(session.lastError || 'The browser is not allowing saves.')} ` +
+      (dmg ? '<button type="button" class="btn sm" id="sbRaw">Download the damaged data</button><button type="button" class="btn sm" id="sbFresh">Start fresh (keeps a copy)</button>'
+        : '<button type="button" class="btn sm" id="sbBackup">Download a backup now</button><button type="button" class="btn sm" id="sbRetry">Try saving again</button>');
+    const on = (id, f) => { const b = $(id, bar); if (b) b.addEventListener('click', f); };
+    on('#sbRaw', () => downloadFile('subnetpal-damaged-data.txt', session.raw || '', 'text/plain'));
+    on('#sbFresh', () => { const r = session.startFresh(); if (r.ok) { toast('Started fresh. The damaged copy is kept on this device.', 3500); ensureClient(); selectClient(store.current); showHome(true); } renderSaveBar(); });
+    on('#sbBackup', () => backupNow());
+    on('#sbRetry', () => { saveNow(); renderSaveBar(); if (!session.lastError) toast('Saved.'); });
+  }
+  function downloadFile(name, text, mime) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime || 'application/json' })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  function backupNow() {
+    const d = new Date(), pad = n => String(n).padStart(2, '0');
+    downloadFile(`subnetpal-backup-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`, session.backup());
+    try { localStorage.setItem('subnetpal.lastbackup', String(Date.now())); } catch (e) { /* just not remembered */ }
+    toast('Backup file downloaded. Keep it somewhere safe.', 3000); renderBackupInfo();
+  }
+  function renderBackupInfo() {
+    const el = $('#backupInfo'); if (!el) return; let t = null; try { t = Number(localStorage.getItem('subnetpal.lastbackup')); } catch (e) { /* ignore */ }
+    el.textContent = t ? 'Last backup file made on this device: ' + new Date(t).toLocaleString('en-GB') + '.' : 'No backup file made yet on this device.';
+  }
+  function bindBackup() {
+    $('#btnBackup').addEventListener('click', backupNow);
+    const f = $('#restoreFile');
+    $('#btnRestore').addEventListener('click', () => f.click());
+    f.addEventListener('change', () => {
+      const file = f.files && f.files[0]; f.value = ''; if (!file) return;
+      const msg = $('#restoreMsg'); msg.textContent = '';
+      if (file.size > 5 * 1024 * 1024) { msg.textContent = 'That file is too large to be a SubnetPal backup. Nothing was changed.'; return; }
+      file.text().then(text => {
+        const r = session.restoreBackup(text);
+        if (!r.ok) { msg.textContent = r.errors.slice(0, 4).join(' ') + ' Nothing was changed.'; renderSaveBar(); return; }
+        msg.textContent = `Restored ${r.added} job${r.added === 1 ? '' : 's'}. Existing jobs were not replaced.`; renderHome(); renderClientSel(); renderSaveBar();
+      }).catch(() => { msg.textContent = 'The file could not be read. Nothing was changed.'; });
+    });
+    renderBackupInfo();
+  }
   const cur = () => store.clients[store.current];
   const project = () => Intake.toProject(cur());
   // "Added to FortiGate" ticks: stored on the client as done{key:true}. Keys are stable names (network name, 'vpn', policy name), not list positions, so they survive reordering.
@@ -1455,13 +1503,15 @@
   // ---------- init ----------
   load();
   buildReqs();
-  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp(); bindHome();
+  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp(); bindHome(); bindBackup();
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
-  if (!cur()) {
+  function ensureClient() {
+    if (cur()) return;
     const left = Object.values(store.clients).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     if (left.length) store.current = left[0].id; else { const c = Intake.newClient('New client'); c.updated = Date.now(); store.clients[c.id] = c; store.current = c.id; }
   }
+  ensureClient();
   (function first() {
     const c = cur(); Intake.migrate(c); Intake.applyIntake(c);
     renderClientSel(); renderIntake(); recalc();
