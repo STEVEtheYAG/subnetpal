@@ -148,5 +148,54 @@ test('a duplicate VLAN blocks every generator (nothing deployable from an invali
   assert.ok(!r.allocations.length);
 });
 
+// ---------------------------------------------------------------------------------------------
+console.log('Storage schema: versioned, migrated safely, never overwritten when unsupported');
+const Store = require('./store.js');
+function fakeStore(initial) { const m = new Map(initial || []); return { m, failWrites: false, getItem(k) { return m.has(k) ? m.get(k) : null; }, setItem(k, v) { if (this.failWrites) throw new Error('quota'); m.set(k, String(v)); }, removeItem(k) { m.delete(k); } }; }
+const legacy = () => ({ current: 'a1', clients: { a1: { id: 'a1', name: 'Acme', intake: { counts: { staff: 12 } }, extraField: { keep: 'me' } }, b2: { id: 'b2', name: 'Beta' } } });
+test('the schema version is its own number, not the app or cache version', () => {
+  assert.ok(Number.isInteger(Store.SCHEMA) && Store.SCHEMA >= 2);
+  const src = fs.readFileSync(path.join(__dirname, 'store.js'), 'utf8'); assert.ok(!/subnetpal-v\d|CACHE/.test(src), 'store.js must not read the cache version');
+});
+test('a legacy store (no schema field) is upgraded in memory and on save, keeping every field, with a pre-upgrade copy kept', () => {
+  const raw = JSON.stringify(legacy()), st = fakeStore([[Store.KEY, raw]]), s = Store.open(st, { migrate: I.migrate });
+  assert.strictEqual(s.state, 'ok'); assert.strictEqual(s.migratedFrom, 1); assert.strictEqual(s.data.schema, Store.SCHEMA);
+  assert.deepStrictEqual(s.data.clients.a1.extraField, { keep: 'me' }); assert.strictEqual(s.data.clients.a1.intake.counts.staff, 12); assert.ok(s.data.clients.a1.pol && s.data.clients.b2.opts, 'per-client upgrade applied to every job');
+  assert.strictEqual(JSON.parse(st.getItem(Store.KEY)).schema, Store.SCHEMA, 'upgrade was saved');
+  const copyKey = Object.keys(Object.fromEntries(st.m)).find(k => k.indexOf(Store.KEY + '.preupgrade.') === 0); assert.ok(copyKey, 'no copy kept'); assert.strictEqual(st.getItem(copyKey), raw);
+});
+test('upgrading twice changes nothing (idempotent) and makes no second copy', () => {
+  const st = fakeStore([[Store.KEY, JSON.stringify(legacy())]]); const a = Store.open(st, { migrate: I.migrate }); const once = st.getItem(Store.KEY);
+  const b = Store.open(st, { migrate: I.migrate }); assert.strictEqual(b.migratedFrom, undefined); assert.strictEqual(st.getItem(Store.KEY), once);
+  assert.strictEqual(Object.keys(Object.fromEntries(st.m)).filter(k => k.indexOf('.preupgrade.') >= 0).length, 1);
+});
+test('rollback: the upgraded store still has the old shape, so the previous app version can read it', () => {
+  const st = fakeStore([[Store.KEY, JSON.stringify(legacy())]]); Store.open(st, { migrate: I.migrate });
+  const old = JSON.parse(st.getItem(Store.KEY)); assert.ok(old && old.clients && Object.keys(old.clients).length === 2 && old.current === 'a1');   // what v70's load() requires
+});
+test('a store from a NEWER schema is read-only: flagged, never overwritten, "start fresh" keeps a copy', () => {
+  const raw = JSON.stringify(Object.assign(legacy(), { schema: Store.SCHEMA + 1 })), st = fakeStore([[Store.KEY, raw]]), s = Store.open(st, { migrate: I.migrate });
+  assert.strictEqual(s.state, 'future'); assert.ok(/newer/i.test(s.lastError));
+  s.data.clients.zz = { name: 'new' }; assert.strictEqual(s.save().ok, false); assert.strictEqual(st.getItem(Store.KEY), raw);
+  const f = s.startFresh(); assert.strictEqual(f.ok, true); assert.strictEqual(st.getItem(f.copyKey), raw); assert.strictEqual(s.save().ok, true);
+});
+test('a failed upgrade leaves storage untouched and flags it (no half-upgraded data)', () => {
+  const raw = JSON.stringify(legacy()), st = fakeStore([[Store.KEY, raw]]);
+  const s = Store.open(st, { migrate: c => { if (c.name === 'Beta') throw new Error('boom'); return I.migrate(c); } });
+  assert.strictEqual(s.state, 'migration-failed'); assert.ok(/boom/.test(s.lastError)); assert.strictEqual(st.getItem(Store.KEY), raw);
+  assert.strictEqual(s.save().ok, false); assert.strictEqual(st.getItem(Store.KEY), raw);
+});
+test('if the upgraded copy cannot be saved, the data stays usable in memory and the failure is reported', () => {
+  const st = fakeStore([[Store.KEY, JSON.stringify(legacy())]]); st.failWrites = true; const s = Store.open(st, { migrate: I.migrate });
+  assert.strictEqual(s.state, 'ok'); assert.ok(s.lastError.length > 0); assert.strictEqual(s.data.schema, Store.SCHEMA);
+});
+test('backups carry the schema; an older backup (schema 1) restores and is upgraded; a newer one is refused', () => {
+  const s = Store.open(fakeStore(), { migrate: I.migrate }); s.data.clients.a1 = I.migrate({ id: 'a1', name: 'Acme' }); s.save();
+  const b = JSON.parse(s.backup()); assert.strictEqual(b.schema, Store.SCHEMA);
+  const old = JSON.stringify({ app: 'subnetpal', schema: 1, exported: 'x', clients: { o1: { id: 'o1', name: 'Old', intake: { counts: { staff: 3 } } } } });
+  const t = Store.open(fakeStore(), { migrate: I.migrate }), r = t.restoreBackup(old); assert.strictEqual(r.ok, true); assert.ok(t.data.clients.o1.pol && t.data.clients.o1.opts);
+  assert.strictEqual(t.restoreBackup(JSON.stringify(Object.assign(b, { schema: Store.SCHEMA + 1 }))).ok, false);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

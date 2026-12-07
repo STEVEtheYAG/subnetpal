@@ -39,6 +39,21 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     await rename(p, 'Work after damage'); await p.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await p.waitForTimeout(400);
     assert.strictEqual(await p.evaluate(() => localStorage.getItem('subnetpal.v2')), damaged); await p.ctx.close();
   });
+  await test('data from a NEWER schema is flagged, kept as it was, and never overwritten by edits', async () => {
+    const future = JSON.stringify({ schema: 99, current: 'a', clients: { a: { id: 'a', name: 'From the future' } } });
+    const p = await fresh(`try { if (!localStorage.getItem('seeded')) { localStorage.setItem('subnetpal.v2', ${JSON.stringify(future)}); localStorage.setItem('seeded', '1'); } } catch (e) {}`);
+    assert.ok(/newer SubnetPal/.test(await p.$eval('#savebar', e => e.textContent)));
+    await rename(p, 'Edit after'); await p.evaluate(() => window.dispatchEvent(new Event('pagehide'))); await p.waitForTimeout(400);
+    assert.strictEqual(await p.evaluate(() => localStorage.getItem('subnetpal.v2')), future); await p.ctx.close();
+  });
+  await test('an older (unversioned) store is upgraded on open, a pre-upgrade copy is kept, and the job is intact', async () => {
+    const old = JSON.stringify({ current: 'a', clients: { a: { id: 'a', name: 'Old job', intake: { counts: { staff: 7 } } } } });
+    const p = await fresh(`try { if (!localStorage.getItem('seeded')) { localStorage.setItem('subnetpal.v2', ${JSON.stringify(old)}); localStorage.setItem('seeded', '1'); } } catch (e) {}`);
+    assert.strictEqual(await p.$eval('#savebar', e => e.hidden), true);
+    const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('subnetpal.v2')));
+    assert.strictEqual(stored.schema, 2); assert.strictEqual(stored.clients.a.name, 'Old job'); assert.strictEqual(stored.clients.a.intake.counts.staff, 7);
+    assert.strictEqual(await p.evaluate(() => localStorage.getItem('subnetpal.v2.preupgrade.1')), old); await p.ctx.close();
+  });
   await test('"Start fresh" keeps a copy of the damaged data under its own key, then saving works', async () => {
     const damaged = 'garbage{';
     const p = await fresh(`try { if (!localStorage.getItem('seeded')) { localStorage.setItem('subnetpal.v2', ${JSON.stringify(damaged)}); localStorage.setItem('seeded', '1'); } } catch (e) {}`);
@@ -60,11 +75,11 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     assert.ok(/Harbour Dental/.test(await q.$eval('#homeCur', e => e.textContent))); await p.ctx.close(); await q.ctx.close();
   });
   await test('a malformed backup is refused with a message and the existing jobs are untouched', async () => {
-    const p = await fresh(); const before = await p.evaluate(() => JSON.stringify(window.SubnetPal.state));
+    const p = await fresh(); const before = await p.evaluate(() => JSON.stringify(window.SubnetPal.state.clients));
     fs.writeFileSync('/tmp/subnetpal-e2e-bad.json', '{"app":"subnetpal","schema":1,"clients":{"x":{"intake":5}}}');
     await p.setInputFiles('#restoreFile', '/tmp/subnetpal-e2e-bad.json'); await p.waitForTimeout(400);
     assert.ok(/Nothing was changed/.test(await p.$eval('#restoreMsg', e => e.textContent)));
-    assert.strictEqual(await p.evaluate(() => JSON.stringify(window.SubnetPal.state)), before); await p.ctx.close();
+    assert.strictEqual(await p.evaluate(() => JSON.stringify(window.SubnetPal.state.clients)), before); await p.ctx.close();
   });
   await browser.close(); srv.kill();
   console.log('\n' + passed + ' passed, ' + failed + ' failed'); process.exit(failed ? 1 : 0);

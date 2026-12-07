@@ -190,7 +190,7 @@ test('backwards compatibility: the stored shape written by v70 (no schema field)
 test('backup round trip: export, wipe, restore gives the same clients', () => {
   const { session } = openWith(JSON.stringify(goodStore()));
   const text = session.backup(); const j = JSON.parse(text);
-  assert.strictEqual(j.app, 'subnetpal'); assert.strictEqual(j.schema, 1); assert.ok(j.exported);
+  assert.strictEqual(j.app, 'subnetpal'); assert.strictEqual(j.schema, Store.SCHEMA);   // was the literal 1 until the 7 Dec stage 2 schema change assert.ok(j.exported);
   const fresh = openWith(null).session; const r = fresh.restoreBackup(text);
   assert.strictEqual(r.ok, true); assert.strictEqual(r.added, 2);
   assert.deepStrictEqual(Object.keys(fresh.data.clients).sort(), ['a1', 'b2']); assert.strictEqual(fresh.data.clients.a1.name, 'Acme');

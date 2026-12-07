@@ -8,7 +8,9 @@
   'use strict';
 
   const KEY = 'subnetpal.v2';          // unchanged since v1 of the app: older stores keep loading as they are
-  const SCHEMA = 1;                     // backup file format version
+  // Data schema version: independent of the app version and the service-worker cache version. It changes only when the SHAPE of stored data changes.
+  // 1 = the original unversioned store (no schema field) and the first backup files. 2 = adds the schema field; every job is run through its own upgrade.
+  const SCHEMA = 2;
   const MAX_BACKUP = 5 * 1024 * 1024;   // characters; a real backup of dozens of jobs is far smaller
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const ID_OK = /^[A-Za-z0-9_-]{1,40}$/;
@@ -54,6 +56,17 @@
     return errors.length ? { ok: false, errors, clients: null } : { ok: true, errors: [], clients: j.clients };
   }
 
+  const BLOCKED = ['corrupt', 'future', 'migration-failed'];     // states in which nothing is ever written over the stored text
+
+  // Steps from one schema to the next. Each takes a deep copy and returns the upgraded data; any throw aborts the whole upgrade.
+  const STEPS = {
+    1: (data, migrate) => { Object.keys(data.clients).forEach(id => { const c = data.clients[id]; data.clients[id] = migrate(c) || c; }); return data; },   // 1 -> 2: every job through its own upgrade
+  };
+  function upgrade(data, from, migrate) {
+    try { let d = JSON.parse(JSON.stringify(data)); for (let v = from; v < SCHEMA; v++) d = STEPS[v](d, migrate); d.schema = SCHEMA; return { data: d }; }
+    catch (e) { return { error: (e && e.message) || 'unknown error' }; }
+  }
+
   function open(storage, deps) {
     const migrate = (deps && deps.migrate) || (c => c);
     const s = { KEY, state: 'empty', data: { current: null, clients: {} }, raw: null, lastError: '' };
@@ -65,31 +78,44 @@
       try {
         const d = JSON.parse(raw);
         if (d === null) s.state = 'empty';
-        else if (storeShapeOk(d) && !hasBadKey(d.clients)) { s.data = d; if (!d.clients[d.current]) d.current = null; s.state = 'ok'; }
-        else s.state = 'corrupt';
+        else if (storeShapeOk(d) && !hasBadKey(d.clients)) {
+          const from = d.schema === undefined ? 1 : d.schema;
+          if (!Number.isInteger(from) || from < 1) { s.state = 'corrupt'; }
+          else if (from > SCHEMA) { s.state = 'future'; s.lastError = `The saved data was written by a newer SubnetPal (data format ${from}; this copy reads up to ${SCHEMA}). It has been left exactly as it was. Update the app, or start fresh (a copy is kept).`; }
+          else {
+            s.data = d; if (!d.clients[d.current]) d.current = null; s.state = 'ok';
+            if (from < SCHEMA) {
+              const up = upgrade(d, from, migrate);
+              if (up.error) { s.data = { current: null, clients: {} }; s.state = 'migration-failed'; s.lastError = `Upgrading the saved data failed (${up.error}). It has been left exactly as it was.`; }
+              else { s.data = up.data; s.migratedFrom = from; s.needsSave = true; }
+            }
+          }
+        } else s.state = 'corrupt';
       } catch (e) { s.state = 'corrupt'; }
       if (s.state === 'corrupt') s.lastError = 'The saved data on this device is damaged. It has been left exactly as it was.';
     }
 
     // Writes the current data. Reads it back to confirm. Never throws; the result says what happened and lastError stays set until a save works.
     s.save = function () {
-      if (s.state === 'corrupt') { s.lastError = 'The saved data is damaged, so nothing was saved (the damaged copy is kept, not overwritten).'; return { ok: false, error: s.lastError }; }
+      if (BLOCKED.indexOf(s.state) >= 0) { s.lastError = s.state === 'corrupt' ? 'The saved data is damaged, so nothing was saved (the damaged copy is kept, not overwritten).' : s.state === 'future' ? 'The saved data is from a newer SubnetPal, so nothing was saved (it is kept, not overwritten).' : 'The saved data could not be upgraded, so nothing was saved (it is kept, not overwritten).'; return { ok: false, error: s.lastError }; }
       try {
+        if (s.needsSave && s.raw != null) { const k = KEY + '.preupgrade.' + (s.migratedFrom || 1); if (storage.getItem(k) == null) { storage.setItem(k, s.raw); if (storage.getItem(k) !== s.raw) throw new Error('the pre-upgrade copy did not verify'); } }
+        s.data.schema = SCHEMA;
         const text = JSON.stringify(s.data);
         storage.setItem(KEY, text);
         if (storage.getItem(KEY) !== text) throw new Error('the browser did not keep what was written');
-        s.raw = text; s.lastError = ''; if (s.state !== 'ok') s.state = 'ok';
+        s.raw = text; s.lastError = ''; s.needsSave = false; if (s.state !== 'ok') s.state = 'ok';
         return { ok: true };
       } catch (e) { s.lastError = errText(e); return { ok: false, error: s.lastError }; }
     };
 
     // Keeps a copy of the damaged text under its own key, then lets the user begin again. Refuses if the copy cannot be stored.
     s.startFresh = function () {
-      if (s.state !== 'corrupt') return { ok: true, copyKey: null };
+      if (BLOCKED.indexOf(s.state) < 0) return { ok: true, copyKey: null };
       const copyKey = KEY + '.damaged.' + Date.now();
       try { storage.setItem(copyKey, s.raw == null ? '' : s.raw); if (storage.getItem(copyKey) !== (s.raw == null ? '' : s.raw)) throw new Error('copy did not verify'); }
       catch (e) { s.lastError = 'Could not keep a copy of the damaged data, so nothing was changed. ' + errText(e); return { ok: false, error: s.lastError }; }
-      s.data.current = null; s.data.clients = {}; s.state = 'ok'; s.lastError = '';
+      s.data.current = null; s.data.clients = {}; delete s.data.schema; s.state = 'ok'; s.lastError = ''; delete s.migratedFrom;
       return { ok: true, copyKey };
     };
 
@@ -99,7 +125,7 @@
 
     // Adds the backup's jobs next to the existing ones. Existing jobs are never replaced: a clashing id comes in as a copy. All-or-nothing.
     s.restoreBackup = function (text) {
-      if (s.state === 'corrupt') return { ok: false, errors: ['Deal with the damaged data first (download it, then start fresh).'] };
+      if (BLOCKED.indexOf(s.state) >= 0) return { ok: false, errors: ['Deal with the saved data first (download it, then start fresh).'] };
       const p = parseBackup(text); if (!p.ok) return { ok: false, errors: p.errors };
       const next = {}; Object.keys(s.data.clients).forEach(k => { next[k] = s.data.clients[k]; });
       let added = 0;
@@ -117,6 +143,7 @@
       if (!r.ok) { s.data.clients = keep; s.state = was; return { ok: false, errors: ['Could not save the restored jobs, so nothing was changed. ' + r.error] }; }
       return { ok: true, added, errors: [] };
     };
+    if (s.needsSave) s.save();            // an upgrade is written straight away (after a verified copy of the old data)
     return s;
   }
 

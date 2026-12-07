@@ -26,14 +26,15 @@
   // The bar stays up until a save works (or, for damaged data, until the person decides). It always offers a backup file.
   function renderSaveBar() {
     const bar = $('#savebar'); if (!bar) return;
-    const bad = session.state === 'corrupt' || session.state === 'unavailable' || !!session.lastError;
+    const bad = ['corrupt', 'unavailable', 'future', 'migration-failed'].indexOf(session.state) >= 0 || !!session.lastError;
     bar.hidden = !bad; if (!bad) return;
-    const dmg = session.state === 'corrupt';
-    bar.innerHTML = `<b>${dmg ? 'Saved data is damaged.' : 'Not saved.'}</b> ${esc(session.lastError || 'The browser is not allowing saves.')} ` +
-      (dmg ? '<button type="button" class="btn sm" id="sbRaw">Download the damaged data</button><button type="button" class="btn sm" id="sbFresh">Start fresh (keeps a copy)</button>'
+    const dmg = ['corrupt', 'future', 'migration-failed'].indexOf(session.state) >= 0;
+    const title = { corrupt: 'Saved data is damaged.', future: 'Saved data is from a newer SubnetPal.', 'migration-failed': 'Saved data could not be upgraded.' }[session.state] || 'Not saved.';
+    bar.innerHTML = `<b>${title}</b> ${esc(session.lastError || 'The browser is not allowing saves.')} ` +
+      (dmg ? '<button type="button" class="btn sm" id="sbRaw">Download the saved data</button><button type="button" class="btn sm" id="sbFresh">Start fresh (keeps a copy)</button>'
         : '<button type="button" class="btn sm" id="sbBackup">Download a backup now</button><button type="button" class="btn sm" id="sbRetry">Try saving again</button>');
     const on = (id, f) => { const b = $(id, bar); if (b) b.addEventListener('click', f); };
-    on('#sbRaw', () => downloadFile('subnetpal-damaged-data.txt', session.raw || '', 'text/plain'));
+    on('#sbRaw', () => downloadFile('subnetpal-saved-data.txt', session.raw || '', 'text/plain'));
     on('#sbFresh', () => { const r = session.startFresh(); if (r.ok) { toast('Started fresh. The damaged copy is kept on this device.', 3500); ensureClient(); selectClient(store.current); showHome(true); } renderSaveBar(); });
     on('#sbBackup', () => backupNow());
     on('#sbRetry', () => { saveNow(); renderSaveBar(); if (!session.lastError) toast('Saved.'); });
