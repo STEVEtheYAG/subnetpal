@@ -70,7 +70,7 @@
     renderBackupInfo();
   }
   const cur = () => store.clients[store.current];
-  const project = () => Intake.toProject(cur());
+  const project = () => { const p = Intake.toProject(cur()); p.withheld = Brief.withheld(cur().brief); return p; };   // unanswered brief items that stop a valid config: those CLI parts are left out
   // "Added to FortiGate" ticks: stored on the client as done{key:true}. Keys are stable names (network name, 'vpn', policy name), not list positions, so they survive reordering.
   const doneKeyNet = k => k === '__vpn' ? 'vpn' : 'n:' + k;
   const doneKeyPol = p => 'p:' + Policy.policyName(p);
@@ -473,7 +473,7 @@
     const bk = Contract.blockers(cur().brief);
     if (bk.length) items.unshift(`Brief conflict not settled: ${bk.map(o => o.label + ' (affects ' + o.area + ')').join(', ')}. Check with the client, set the value in the intake, then press Settled below. Until then the CLI for those parts may be wrong.`);
     const inc = Brief.incomplete(cur().brief);
-    if (inc.length) items.unshift(`Brief incomplete: ${inc.map(o => o.label + ' (affects ' + o.area + ')').join(', ')}. The CLI for those parts is marked INCOMPLETE until the client answers; nothing was guessed.`);
+    if (inc.length) items.unshift(`Brief incomplete: ${inc.map(o => o.label + ' (affects ' + o.area + ')').join(', ')}. Those CLI parts are left out (WITHHELD) until the client answers; nothing was guessed.`);
     const open = ((cur().brief && Array.isArray(cur().brief.open) && cur().brief.open) || []).filter(o => o && typeof o === 'object' && o.key && !o.resolved);
     $('#warn').innerHTML = (items.length ? `<div class="banner"><b>Things to review</b><ul>${items.map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>` : '') +
       (open.length ? `<details class="banner briefq"${bk.length ? ' open' : ''}><summary><b>Open client questions from the brief (${open.length})</b></summary><ul>${open.map(o => `<li>${badge('sbadge-' + o.status, o.status === 'missing' ? 'Not in brief' : Contract.STATUS_LABEL[o.status])} <b>${esc(o.label)}</b>${o.value ? ': ' + esc(o.value) : ''}${o.quote ? ` <i>"${esc(o.quote)}"</i>` : ''}${(o.alts || []).length ? ' Also: ' + esc(o.alts.join(' | ')) : ''} <button type="button" class="btn sm" data-briefok="${esc(o.key)}">Settled</button></li>`).join('')}</ul><button type="button" class="btn sm" id="briefCopyQ">Copy questions for the client</button></details>` : '');

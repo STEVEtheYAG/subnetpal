@@ -50,7 +50,7 @@ const INCOMPLETE = 'Harbourline Studio, 12 staff. Two internet lines. Site-to-si
   await test('warnings: Things to review names the incomplete parts and the CLI says INCOMPLETE', async () => {
     assert.ok(/Brief incomplete: .*Site-to-site VPN/.test(await p.textContent('#warn')));
     await p.evaluate(() => window.SubnetPal.show('export'));
-    assert.ok(/INCOMPLETE: .*output is not complete/.test(await p.textContent('#notes-forti')));
+    assert.ok(/INCOMPLETE: .*WITHHELD/.test(await p.textContent('#notes-forti')));
   });
   await shot('things-to-review', '#warn');
   await p.evaluate(() => window.SubnetPal.show('prepare'));
