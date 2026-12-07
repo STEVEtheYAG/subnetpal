@@ -187,6 +187,11 @@ pre.code {
 .badge.cbadge-high { color: var(--ok); border-color: var(--ok-line); }
 .badge.cbadge-medium { color: var(--warn); border-color: var(--warn-line); }
 .badge.cbadge-low { color: var(--bad); border-color: var(--bad-line); }
+.badge.sbadge-stated { color: var(--ok); border-color: var(--ok-line); }
+.badge.sbadge-inferred, .badge.sbadge-missing { color: var(--warn); border-color: var(--warn-line); }
+.badge.sbadge-conflict { color: var(--bad); border-color: var(--bad-line); }
+.crow.st-conflict { border-color: var(--bad-line); }
+.briefq ul { margin: 6px 0; } .briefq li { margin: 4px 0; }
 .cardlib { margin: 10px 0; }
 .sugnotes { margin: 6px 0 10px; padding-left: 18px; font-size: 13px; color: var(--warn); }
 .cardgrp { font-size: 13px; color: var(--mute); margin: 14px 0 6px; }

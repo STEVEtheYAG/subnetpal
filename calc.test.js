@@ -1296,7 +1296,7 @@ test('contract: a realistic contract gives the right fields, each with its sourc
   assert.deepStrictEqual([v.name, v.site, v.staff, v.guest, v.iot, v.iotCount, v.printers, v.printersCount, v.remote, v.remoteCount, v.serversWhere, v.pos, v.voice, v.voip, v.voiceCount, v.industry, v.dualWan],
     ['Brightwell Accountants Ltd', '14 Station Road, Reading, RG1 4BE', 25, true, true, 6, true, 3, true, 5, 'cloud', false, true, 'hosted', 25, 'office', true]);
   assert.ok(/fibre/.test(v.internetType) && /300\/300 Mbps/.test(v.internetType));
-  r.fields.forEach(f => { assert.ok(['high', 'medium', 'low'].includes(f.conf), f.key); assert.ok(f.snippet && f.snippet.length <= 260, f.key + ' snippet'); assert.ok(f.snippet.includes(f.hit), f.key + ' hit inside snippet'); assert.strictEqual(f.checked, f.conf !== 'low', f.key); });
+  r.fields.forEach(f => { assert.ok(['high', 'medium', 'low'].includes(f.conf), f.key); assert.ok(f.snippet && f.snippet.length <= 260, f.key + ' snippet'); assert.ok(f.snippet.includes(f.hit), f.key + ' hit inside snippet'); assert.ok(['stated', 'inferred', 'conflict'].includes(f.status), f.key); assert.strictEqual(f.checked, f.status === 'stated', f.key); });   // BRIEF-01/02: only Stated is pre-ticked
   assert.strictEqual(xf(ACC_TEXT, 'name').conf, 'high'); assert.strictEqual(xf(ACC_TEXT, 'staff').conf, 'medium');    // "approximately 25" is flagged
   assert.ok(/approximate/.test(xf(ACC_TEXT, 'staff').note) && /25 staff/.test(xf(ACC_TEXT, 'staff').snippet));
   assert.ok(/no on-site servers/.test(xf(ACC_TEXT, 'serversWhere').snippet) && xf(ACC_TEXT, 'serversWhere').conf === 'high');
@@ -1358,7 +1358,7 @@ test('contract: values from the review screen are validated before they are used
 });
 test('contract: applying fills the intake from confirmed fields only, then the plan, policies and exports follow', () => {
   const c = I.newClient('x'); c.intake.counts.staff = 7; c.intake.req.guest = false; c.name = 'Old name';
-  const items = K.extract(ACC_TEXT).fields.filter(f => f.checked).map(f => ({ key: f.key, value: f.value }));
+  const items = K.extract(ACC_TEXT).fields.filter(f => f.checked || f.key === 'industry').map(f => ({ key: f.key, value: f.value }));   // industry is Inferred: the user ticks it
   const done = K.apply(c, items); I.applyIntake(c);
   assert.ok(done.length === items.length && done.some(x => x === 'Staff: 25'));
   assert.deepStrictEqual([c.name, c.site, c.intake.counts.staff, c.intake.req.guest, c.intake.req.printers, c.intake.counts.printers, c.intake.req.iot, c.intake.counts.iot, c.intake.remote.on, c.intake.remote.count, c.intake.serversWhere, c.intake.voip, c.intake.req.voice, c.intake.counts.voice, c.intake.industry, c.intake.dualWan, c.intake.req.pos],
@@ -1401,7 +1401,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v77'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v78'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1453,7 +1453,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v77/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v78/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);

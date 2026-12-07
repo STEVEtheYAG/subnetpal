@@ -321,5 +321,76 @@ test('a real typo in a VLAN parent name is an error, not a "partial paste" note'
   assert.ok(B.check(t, 'all').findings.some(f => f.kind === 'error' && /has no parent port/.test(f.title)));
 });
 
+// ---------------------------------------------------------------------------------------------
+console.log('\nBRIEF-01/02: brief items are Stated / Inferred / Conflict, with their source sentence; only Stated is used without the user');
+const K = require('./contract.js'), BR = require('./brief.js');
+const st = t => { const o = {}; K.extract(t).fields.forEach(f => { o[f.key] = f; }); return o; };
+test('contradictions are flagged as Conflict on every side, never silently resolved', () => {
+  const f = st('Client: Acme Ltd. We have 25 staff. Later in the document: the office has 40 staff. We do not need guest Wi-Fi. Visitors must be able to use guest Wi-Fi. Single internet line. We have dual WAN with a 4G backup. No remote staff. 5 remote staff need VPN.');
+  ['staff', 'guest', 'dualWan', 'remote', 'remoteCount'].forEach(k => { assert.strictEqual(f[k].status, 'conflict', k); assert.strictEqual(f[k].checked, false, k); assert.ok(f[k].alts.length, k + ' alts'); });
+});
+test('yes/no and count disagree -> both Conflict (No guest Wi-Fi + 20 guest devices)', () => {
+  const f = st('Guest Wi-Fi is not required. We expect 20 guest devices at peak.');
+  assert.strictEqual(f.guest.value, false); assert.strictEqual(f.guest.status, 'conflict'); assert.strictEqual(f.guestCount.status, 'conflict');
+});
+test('hedged, conditional, future and range wording is Inferred and never pre-ticked', () => {
+  const cases = [
+    ['Maybe guest wifi.', 'guest', true], ['We probably won\'t need guest Wi-Fi.', 'guest', false], ['If the budget allows, add 4 cameras.', 'camerasCount', 4],
+    ['Next year we plan to add a second internet line.', 'dualWan', true], ['We have around 20 or 30 staff depending on the season.', 'staff', 30],
+    ['Between 10 and 15 staff.', 'staff', 15], ['A few people work from home sometimes.', 'remote', true], ['Possibly a second internet line later.', 'dualWan', true],
+    ['Remote access via VPN for the office.', 'remote', true], ['Phase 2: site-to-site VPN to head office.', 'siteVpn', true],
+  ];
+  cases.forEach(([t, k, v]) => { const f = st(t)[k]; assert.ok(f, t + ' -> ' + k + ' not found'); assert.deepStrictEqual(f.value, v, t); assert.strictEqual(f.status, 'inferred', t); assert.strictEqual(f.checked, false, t); assert.ok(f.sentence && f.sentence.length <= 300, t); });
+});
+test('plain statements, plain negations and approximate counts stay Stated', () => {
+  const f = st('We have 12 staff. Guest Wi-Fi is not required. We need 4 IP cameras. Site-to-site VPN to the head office is required. We do not take card payments.');
+  [['staff', 12], ['guest', false], ['camerasCount', 4], ['siteVpn', true], ['pos', false]].forEach(([k, v]) => { assert.deepStrictEqual(f[k].value, v, k); assert.strictEqual(f[k].status, 'stated', k); assert.ok(f[k].checked, k); });
+  const g = st('We have 12 staff. About 15 patient devices on guest Wi-Fi are required.'); assert.strictEqual(g.guestCount.status, 'stated'); assert.ok(/approximate/i.test(g.guestCount.note));
+});
+test('ambiguous quantities: a feature without a number is Stated yes, the count stays missing and becomes a question', () => {
+  const r = K.extract('Several printers in the office. We have 9 staff.'), f = {}; r.fields.forEach(x => { f[x.key] = x; });
+  assert.strictEqual(f.printers.value, true); assert.ok(!f.printersCount && r.missing.some(m => m.key === 'printersCount'));
+});
+test('missing is never read as No: unmentioned fields are not applied and are listed as client questions', () => {
+  const r = K.extract('We have 9 staff.'), rv = K.review(r.fields, r.missing), c = I.newClient('x'), before = JSON.stringify(c.intake.req);
+  K.apply(c, r.fields.filter(x => x.checked).map(x => ({ key: x.key, value: x.value })));
+  assert.strictEqual(JSON.stringify(c.intake.req), before); assert.strictEqual(c.intake.dualWan, I.newClient('y').intake.dualWan);
+  ['guest', 'remote', 'dualWan', 'siteVpn'].forEach(k => assert.ok(rv.open.some(o => o.key === k && o.status === 'missing'), k));
+  assert.ok(rv.questions.some(q => /Guest Wi-Fi: the brief does not say/.test(q)));
+});
+test('review(): unticked Inferred/Conflict become open questions with quotes; ticked non-Stated become assumptions; only material conflicts block', () => {
+  const r = K.extract('Client: Acme Ltd. We have 25 staff. The office has 40 staff. Maybe guest wifi. Single internet line. We have dual WAN.');
+  const rv = K.review(r.fields, r.missing);
+  const o = k => rv.open.find(x => x.key === k);
+  assert.strictEqual(o('staff').status, 'conflict'); assert.ok(o('staff').material); assert.strictEqual(o('guest').status, 'inferred'); assert.ok(!o('guest').material);
+  assert.ok(o('dualWan').area === 'WAN' && /We have dual WAN/.test(o('dualWan').quote));
+  assert.deepStrictEqual(K.blockers({ open: rv.open }).map(x => x.key).sort(), ['dualWan', 'staff']);
+  assert.deepStrictEqual(K.blockers({ open: rv.open.map(x => Object.assign({}, x, { resolved: 'now' })) }), []);
+  assert.deepStrictEqual(K.blockers(null), []); assert.deepStrictEqual(K.blockers({ open: 'junk' }), []); assert.deepStrictEqual(K.blockers({ open: [null, 3] }), []);
+  const ticked = r.fields.map(f => Object.assign({}, f, { checked: f.key === 'guest' ? true : f.checked }));
+  const rv2 = K.review(ticked, r.missing); assert.ok(rv2.assumptions.some(a => /Guest Wi-Fi: Yes \(Inferred, confirmed by you\)/.test(a))); assert.ok(!rv2.open.some(x => x.key === 'guest'));
+});
+test('a complete, plain brief is unchanged: no conflicts, core items Stated and pre-ticked', () => {
+  const t = 'Client: Harbourline Dental. Site: 14 Harbour Road, Newcastle. We are a dental clinic with 12 staff. We need guest Wi-Fi for about 15 patients, 10 VoIP phones on an on-site phone system, 4 cameras, 2 printers and 2 card payment terminals. We have 1 server. Two internet lines: fibre primary with 4G failover. Remote staff: 3 people need VPN access. Site-to-site VPN to the sister clinic.';
+  const f = st(t);
+  assert.ok(!Object.keys(f).some(k => f[k].status === 'conflict'), Object.keys(f).filter(k => f[k].status === 'conflict').join(','));
+  [['staff', 12], ['guest', true], ['guestCount', 15], ['camerasCount', 4], ['printersCount', 2], ['posCount', 2], ['dualWan', true], ['remote', true], ['siteVpn', true], ['voip', 'onprem']].forEach(([k, v]) => { assert.deepStrictEqual(f[k].value, v, k); assert.strictEqual(f[k].status, 'stated', k); assert.ok(f[k].checked, k); });
+  assert.strictEqual(f.industry.status, 'inferred');                    // guessed from words, so the user confirms it
+});
+test('Brief.scan items carry status and sentence; notes-layout items are flagged Inferred when hedged', () => {
+  const r = BR.scan('We have 25 staff. The office has 40 staff.\nVLAN 10 Staff: laptops. Size for 40\nMaybe Guest -> Internet: allow web');
+  const items = []; r.groups.forEach(g => g.items.forEach(i => items.push(i)));
+  assert.ok(items.every(i => ['stated', 'inferred', 'conflict'].includes(i.status)), JSON.stringify(items.map(i => i.status)));
+  assert.strictEqual(items.find(i => i.key === 'staff').status, 'conflict'); assert.ok(Array.isArray(r.open) && r.questions.length >= 1);
+});
+test('app: Create job and Apply use the review rows (user ticks and corrections), keep open items on the job and warn in CLI notes', () => {
+  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  assert.ok(/applyReview\(cur\(\), briefRes, 'bf'/.test(app) && /applyReview\(cur\(\), contractFound, 'cf'/.test(app));
+  assert.ok(!/briefRes\.fields\.filter\(f => f\.checked\)/.test(app), 'Create must not apply the scan result without the review rows');
+  assert.ok(/Contract\.blockers\(cur\(\)\.brief\)/.test(app) && /WARNING: brief conflict not settled/.test(app) && /data-briefok/.test(app));
+  const code = fs.readFileSync(path.join(__dirname, 'contract.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  assert.ok(!/\(\?<[=!]/.test(code) && !/\b(fetch|XMLHttpRequest|localStorage)\b/.test(code));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);
