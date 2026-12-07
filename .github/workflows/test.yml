@@ -10,6 +10,7 @@ jobs:
       - run: node calc.test.js
       - run: node audit.test.js
       - run: node stage2.test.js
+      - run: node tests/projects.test.js
   browser:
     runs-on: ubuntu-latest
     steps:
