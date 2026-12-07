@@ -264,5 +264,62 @@ test('the tick is just a note: marking records a fingerprint, and a later change
   assert.ok(Object.values(states).includes('changed') && Object.values(states).includes('added'));
 });
 
+// ---------------------------------------------------------------------------------------------
+console.log('\nBOB-01: offline checker finds deterministic faults, tags every finding, and does not cry wolf');
+global.window = global; const B = require('./bobcheck.js');
+const cliOf = key => { const c = I.demoClient(key); c.ifName = 'port5'; const p = I.toProject(c), r = C.plan(p); return F.toFortiOSRaw(r, p, 'port5'); };
+const MUT = [
+  ['missing address object in a policy', t => t.replace('set srcaddr "SP_Staff_LAN"', 'set srcaddr "SP_NOPE"'), /address "SP_NOPE" that does not exist/, 'error'],
+  ['duplicate VLAN ID on one parent', t => t.replace('set vlanid 55', 'set vlanid 50'), /VLAN ID 50 is used twice/, 'error'],
+  ['DHCP range outside its subnet (start above the subnet)', t => t.replace('set start-ip 10.21.20.12', 'set start-ip 10.99.20.12'), /DHCP range on "Staff_LAN_V20"/, 'error'],
+  ['DHCP range outside its subnet (end beyond the subnet)', t => t.replace('set end-ip 10.21.20.254', 'set end-ip 10.21.21.9'), /DHCP range on "Staff_LAN_V20" is outside/, 'error'],
+  ['non-contiguous interface netmask', t => t.replace('set ip 10.21.30.1 255.255.255.0', 'set ip 10.21.30.1 255.0.255.0'), /invalid netmask 255\.0\.255\.0/, 'error'],
+  ['overlapping interface subnets', t => t.replace('set ip 10.21.65.1 255.255.255.0', 'set ip 10.21.55.5 255.255.255.0'), /overlap/, 'error'],
+  ['telnet allowed on a LAN interface', t => t.replace(/(edit "Guest_V70"[^]*?)unset allowaccess/, '$1set allowaccess ping telnet'), /telnet admin access on "Guest_V70"/, 'recommendation'],
+  ['admin GUI open on the WAN', t => t.replace(/(edit "port1"[^]*?)set allowaccess ping/, '$1set allowaccess ping https ssh'), /open on WAN "port1"/, 'recommendation'],
+  ['unknown top-level config group', t => t + '\nconfig frobnicate\n    set x 1\nend\n', /"config frobnicate" is not a command group this checker knows/, 'uncertain'],
+  ['policy uses an interface that does not exist', t => t.replace('set srcintf "Staff_LAN_V20"', 'set srcintf "Nope_V99"'), /uses interface "Nope_V99" that does not exist/, 'error'],
+  ['two policies with the same name', t => { let n = 0; return t.replace(/set name "(SP_[^"]*)"/g, (m, a) => n++ === 1 ? 'set name "SP_Staff_LAN_to_POS_block"' : m); }, /Two policies are called "SP_Staff_LAN_to_POS_block"/, 'error'],
+  ['static route out of a missing interface', t => t.replace('set blackhole enable', 'set device "ghost9"'), /uses interface "ghost9" that does not exist/, 'error'],
+  ['DHCP default gateway is not the interface address', t => t.replace('set default-gateway 10.21.20.1', 'set default-gateway 10.21.20.77'), /hands out gateway 10\.21\.20\.77/, 'recommendation'],
+];
+['clinic', 'accountancy'].forEach(key => {
+  const base = cliOf(key), clean = B.check(base, 'all');
+  MUT.forEach(([name, mut, re, kind]) => test(`mutation (${key}): ${name} is detected and tagged ${kind}`, () => {
+    if (key === 'accountancy' && /Guest|SP_Staff_LAN_to_POS|ghost|Staff_LAN_V20|set vlanid 55|10\.21\./.test(name + mut.toString()) && !base.includes('10.21.')) return;   // clinic-specific strings
+    const t = mut(base); if (t === base) return;                                  // mutation not applicable to this demo
+    const r = B.check(t, 'all'), hit = r.findings.find(f => re.test(f.title) && !clean.findings.some(c => c.title === f.title));
+    assert.ok(hit, 'not detected: ' + name + '\n' + r.findings.map(f => f.title).join('\n'));
+    assert.strictEqual(hit.kind, kind, name + ' kind'); assert.ok(['High', 'Medium', 'Low'].includes(hit.sev));
+  }));
+});
+test('the clinic mutations really apply to the clinic baseline (no silent no-ops)', () => {
+  const base = cliOf('clinic'); MUT.forEach(([n, m]) => assert.notStrictEqual(m(base), base, n + ' did not change the text'));
+});
+['clinic', 'accountancy'].forEach(key => test(`false positives (${key}): a clean SubnetPal build has no High finding and no deterministic error`, () => {
+  const r = B.check(cliOf(key), 'all');
+  assert.strictEqual(r.counts.High, 0, r.findings.filter(f => f.sev === 'High').map(f => f.title).join('; '));
+  assert.deepStrictEqual(r.findings.filter(f => f.kind === 'error').map(f => f.title), []);
+}));
+test('every finding carries kind + confidence, and severity is independent of both', () => {
+  const r = B.check(cliOf('clinic') + '\nconfig frobnicate\nend\n', 'all');
+  r.findings.forEach(f => { assert.ok(['error', 'recommendation', 'uncertain'].includes(f.kind), f.title); assert.strictEqual(f.confidence, { error: 'High', recommendation: 'Medium', uncertain: 'Low' }[f.kind]); });
+  assert.ok(r.findings.some(f => f.kind === 'recommendation' && f.sev === 'High') || r.findings.some(f => f.kind === 'uncertain' && f.sev === 'Low'));
+  assert.ok(B.KINDS.error && B.KINDS.recommendation && B.KINDS.uncertain);
+});
+test('an unknown command group is never called invalid FortiOS syntax', () => {
+  const f = B.check(cliOf('clinic') + '\nconfig frobnicate\nend\n', 'all').findings.find(x => /frobnicate/.test(x.title));
+  assert.ok(f && f.kind === 'uncertain' && f.sev === 'Low'); assert.ok(!/invalid|illegal|syntax error/i.test(f.title + ' ' + f.why.replace('not a claim that FortiOS rejects it', '')));
+});
+test('known FortiOS groups and a partial paste (parent port not in the paste) are not errors', () => {
+  const t = cliOf('clinic') + '\nconfig log disk setting\n    set status enable\nend\nconfig user local\nend\n';
+  const r = B.check(t, 'all'); assert.ok(!r.findings.some(f => /not a command group/.test(f.title)));
+  const par = r.findings.find(f => /Parent port "port5" is not in this config/.test(f.title)); assert.ok(!par || par.kind === 'uncertain');
+});
+test('a real typo in a VLAN parent name is an error, not a "partial paste" note', () => {
+  const t = cliOf('clinic').replace(/set interface "port5"/g, 'set interface "pert5"');
+  assert.ok(B.check(t, 'all').findings.some(f => f.kind === 'error' && /has no parent port/.test(f.title)));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

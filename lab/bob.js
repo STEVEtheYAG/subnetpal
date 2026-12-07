@@ -3,7 +3,7 @@
    shows findings by severity with CLI fixes, and "Ask real Bob" copies only that area with a focused prompt. */
 (function () {
   'use strict';
-  const B = window.BobCheck, fm = () => window.__fm || {};
+  const B = window.BobCheck, KINDS = B.KINDS || {}, fm = () => window.__fm || {};
   if (!B) return;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const full = () => { try { return fm().cli.full(); } catch (e) { return ''; } };
@@ -26,7 +26,7 @@
 #bobp .bgrid button:hover,#bobp .bgrid button.on{border-color:#407f4d;background:#f2f8f3}#bobp .bgrid .all{grid-column:1/-1;text-align:center;font-weight:600}
 #bobp .say{background:#f2f8f3;border-left:3px solid #407f4d;padding:8px 10px;margin:0 0 10px;border-radius:0 4px 4px 0}
 #bobp .bcnt{display:flex;gap:6px;margin:0 0 10px}#bobp .sv{display:inline-block;border-radius:3px;padding:1px 7px;font-size:11px;font-weight:700;color:#fff}
-#bobp .sv.High{background:#c0392b}#bobp .sv.Medium{background:#d68910}#bobp .sv.Low{background:#2e86c1}
+#bobp .kd{margin:2px 0 4px;font-size:11px;color:#667}#bobp .kd.uncertain{font-style:italic}#bobp .sv.High{background:#c0392b}#bobp .sv.Medium{background:#d68910}#bobp .sv.Low{background:#2e86c1}
 #bobp .fd{border:1px solid #ddd;border-radius:4px;padding:8px 10px;margin:0 0 8px}#bobp .fd.High{border-left:4px solid #c0392b}#bobp .fd.Medium{border-left:4px solid #d68910}#bobp .fd.Low{border-left:4px solid #2e86c1}
 #bobp .fd .t{font-weight:600;margin:0 0 3px}#bobp .fd .w{color:#444;margin:0 0 4px}#bobp .fd .s{color:#888;font-size:11px;text-transform:uppercase;margin-left:6px}
 #bobp pre{background:#1e1e1e;color:#e6e6e6;padding:6px 8px;border-radius:3px;margin:4px 0;white-space:pre-wrap;font:12px Consolas,monospace}
@@ -63,7 +63,7 @@
     const label = many ? 'Everything' : s.short;
     out.innerHTML = `<p class="say"><b>${esc(label)}:</b> ${esc(verdict(r.counts))}</p>
 <div class="bcnt">${['High', 'Medium', 'Low'].map(k => `<span class="sv ${k}">${r.counts[k]} ${k}</span>`).join('')}</div>
-${r.findings.map((f, i) => `<div class="fd ${f.sev}"><p class="t"><span class="sv ${f.sev}">${f.sev}</span> ${esc(f.title)}${many ? `<span class="s">${esc(f.section)}</span>` : ''}</p>${f.why ? `<p class="w">${esc(f.why)}</p>` : ''}${f.fix ? `<pre>${esc(f.fix)}</pre><div class="fa"><button type="button" data-copy="${i}">⧉ Copy fix</button>${/<[^>]+>/.test(f.fix) ? '' : `<button type="button" data-run="${i}" title="Type this fix into the CLI console">▶ Run in console</button>`}</div>` : ''}</div>`).join('')}
+${r.findings.map((f, i) => `<div class="fd ${f.sev}"><p class="t"><span class="sv ${f.sev}">${f.sev}</span> ${esc(f.title)}${many ? `<span class="s">${esc(f.section)}</span>` : ''}</p><p class="kd ${f.kind}">${esc(KINDS[f.kind] || '')} · confidence ${esc(f.confidence || '')}</p>${f.why ? `<p class="w">${esc(f.why)}</p>` : ''}${f.fix ? `<pre>${esc(f.fix)}</pre><div class="fa"><button type="button" data-copy="${i}">⧉ Copy fix</button>${/<[^>]+>/.test(f.fix) ? '' : `<button type="button" data-run="${i}" title="Type this fix into the CLI console">▶ Run in console</button>`}</div>` : ''}</div>`).join('')}
 ${r.passed.length ? `<details${r.findings.length ? '' : ' open'}><summary>✔ ${r.passed.length} check${r.passed.length > 1 ? 's' : ''} passed</summary>${r.passed.map(x => `<p class="ok">✔ ${esc(x.title)}${many ? ` <span class="s">${esc(x.section)}</span>` : ''}</p>`).join('')}</details>` : ''}
 <p class="note">Rule-based checks, not the real Bob. Fixes with &lt;angle brackets&gt; need your values first. Generated, untested: verify on the lab VM.</p>`;
     again.disabled = false; real.disabled = false;
