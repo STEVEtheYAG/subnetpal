@@ -19,3 +19,4 @@ jobs:
       - run: npm i --no-save playwright
       - run: npx playwright install --with-deps chromium
       - run: node e2e/persistence.e2e.js
+      - run: node e2e/lab.e2e.js
