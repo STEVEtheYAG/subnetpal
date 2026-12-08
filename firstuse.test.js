@@ -59,4 +59,10 @@ t('v88: System Settings pill holds the tools; yellow Playground tab wired', () =
   assert.ok(/\.labtab\s*\{[^}]*#facc15/.test(css) && /\.labtab:hover/.test(css) && /\.labtab:focus-visible/.test(css));
 });
 
+t('v89: Playground slide animation present and reduced-motion safe', () => {
+  const css = require('fs').readFileSync(__dirname + '/style.css', 'utf8'), js = require('fs').readFileSync(__dirname + '/app.js', 'utf8');
+  assert.ok(/@keyframes labin/.test(css) && /@keyframes labout/.test(css) && /prefers-reduced-motion: reduce\) \{ body\.labanim/.test(css));
+  assert.ok(/labanim/.test(js) && /prefers-reduced-motion/.test(js));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

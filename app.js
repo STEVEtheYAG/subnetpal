@@ -835,9 +835,15 @@
     let w = null, on = false;
     try { w = localStorage.getItem('subnetpal.labw'); on = localStorage.getItem('subnetpal.split') === '1'; } catch (e) { /* private mode */ }
     labWidth(w);
+    // Slide the Lab in from / out to the right (~250 ms); no animation for reduced motion or when the split is not showing.
+    const calm = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const setSplit = v => {
+      const b = document.body;
+      if (b.classList.contains('labout')) return;
       try { localStorage.setItem('subnetpal.split', v ? '1' : '0'); } catch (e) { /* just not remembered */ }
-      applySplit(v);
+      if (v && !calm() && WIDE.matches && !b.classList.contains('split')) { b.classList.add('labanim'); applySplit(true); setTimeout(() => b.classList.remove('labanim'), 300); }
+      else if (!v && !calm() && splitOn()) { b.classList.add('labanim', 'labout'); setTimeout(() => { b.classList.remove('labanim', 'labout'); applySplit(false); }, 260); }
+      else applySplit(v);
     };
     $('#btnSplit').addEventListener('click', () => setSplit(!document.body.classList.contains('split')));
     $('#labtab').addEventListener('click', () => setSplit(true));
