@@ -24,12 +24,12 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     await p.click('#briefBlank'); assert.ok(!(await p.isVisible('#home')));
     await p.click('#btnHome'); assert.ok(await p.isVisible('#homeWelcome'));
   });
-  await test('top bar: Home, Client select, View brief (disabled until a brief exists), Client info; FirewallPAL brand', async () => {
+  await test('top bar: Home, Client select, View brief (disabled until a brief exists), Client info; Firewall-PAL brand', async () => {
     await p.click('#btnHome'); await p.click('#homeNew:visible, #welcomeStart:visible'); await p.click('#briefBlank');
     const ids = await p.$$eval('header.top > *', els => els.map(e => e.id).filter(Boolean));
     assert.deepStrictEqual(ids.slice(0, 4), ['btnHome', 'topClientSel', 'btnViewBrief', 'sideTab']);
     assert.ok(await p.isDisabled('#btnViewBrief'));
-    assert.ok(/FirewallPAL/.test(await p.title()) && /FirewallPAL/.test(await p.textContent('.brand')));
+    assert.ok(/Firewall-PAL/.test(await p.title()) && /Firewall-PAL/.test(await p.textContent('.brand')));
     assert.ok(await p.locator('#topClientSel option').count() >= 1);
     await p.click('#btnHome');
   });
