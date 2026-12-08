@@ -17,7 +17,7 @@ const INCOMPLETE = 'Harbourline Studio, 12 staff. Two internet lines. Site-to-si
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1200, height: 1500 }, deviceScaleFactor: 1 }), p = await ctx.newPage(), errs = [];
   p.on('pageerror', e => errs.push(e.message));
   const shot = async (n, sel) => { if (SHOTS) await (sel ? p.locator(sel) : p).screenshot({ path: path.join(SHOTS, n + '.png') }); };
-  const scan = async t => { await p.click('#homeNew'); await p.fill('#briefText', t); await p.click('#briefScan'); await p.waitForSelector('#briefOut:not([hidden])'); };
+  const scan = async t => { await p.click('#homeNew:visible, #welcomeStart:visible'); await p.fill('#briefText', t); await p.click('#briefScan'); await p.waitForSelector('#briefOut:not([hidden])'); };
   await p.goto(URL); await p.waitForSelector('#home:not([hidden])');
 
   await scan(COMPLETE);
