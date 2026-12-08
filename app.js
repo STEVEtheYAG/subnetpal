@@ -478,7 +478,8 @@
     if (!result.ok) items.push(...result.errors.map(e => e.msg));
     if (result.styleNote) items.push(result.styleNote);
     if (result.v6Error) items.push('IPv6: ' + result.v6Error);
-    items.push(...Remote.warnings(result, project()));
+    // Home-range clashes only matter where the VPN/ranges are shown, so they appear on Plan and Remote, not on every tab.
+    if (openSec === 'plan' || openSec === 'remote') items.push(...Remote.warnings(result, project()));
     const vp = Remote.plan(result, project()); if (vp && !vp.ok) items.push('Remote access: ' + vp.error);
     const pp = result.ok ? Fmt.portPlan(result.allocations, phOf(), project()) : null;
     if (pp && pp.short.length) items.push(`Not enough ports: ${pp.pool.length} available, none left for ${pp.short.join(', ')}. Add ports, or give that network a VLAN ID so it shares the VLAN trunk port.`);
@@ -1499,6 +1500,7 @@
     $$('.rtabs button').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     renderSection(name);
     renderSteps();
+    if (result) renderWarn();
     if (scroll) jump();
   }
   // Step strip (Brief > Prepare > Plan > Policies > Export): ticks are saved with the job (c.seen), set when the user visits a step.

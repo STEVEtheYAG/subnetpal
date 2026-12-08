@@ -75,6 +75,14 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     await link.waitFor({ timeout: 3000 }); await link.click();
     await p.waitForSelector('#warn .banner.flash', { timeout: 3000 });
   });
+  await test('home-range clash warning shows on Plan and Remote only, not every tab', async () => {
+    await p.evaluate(() => document.querySelector('#btnDemo').click());
+    await p.waitForSelector('.rtabs [data-tab="plan"]');
+    const has = async tab => { await p.click('.rtabs [data-tab="' + tab + '"]'); return /Remote-worker clash/.test(await p.textContent('#warn')); };
+    assert.ok(await has('plan'), 'plan shows it');
+    assert.ok(await has('remote'), 'remote shows it');
+    for (const t of ['prepare', 'diagram', 'policies', 'export']) assert.ok(!(await has(t)), t + ' must not show it');
+  });
   await test('explanation choice is remembered (Hide stays hidden after reload)', async () => {
     await p.click('[data-showexp] >> nth=0'); assert.ok(!(await p.evaluate(() => document.body.classList.contains('showexp'))));
     await p.reload(); await p.waitForSelector('#home:not([hidden])');
