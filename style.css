@@ -1088,6 +1088,13 @@ h2{font-size:15px;color:var(--text)}
   body.split .labclose { display: grid; place-items: center; position: absolute; left: -10px; top: 16px; z-index: 5; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #facc15; color: #1c1917; font-weight: 600; cursor: pointer; box-shadow: 0 1px 6px rgba(0, 0, 0, .25); }
   body.split .labsplit { position: relative; }
   body.split #themeTxt { display: inline; }
+  /* Slide: the Lab pane grows from 0 to its width (SubnetPal narrows with it); the iframe keeps its width so nothing reflows. */
+  .labsplitframe { flex: none; width: calc(var(--labw, 50vw) - 14px); }
+  body.labanim .labsplit { overflow: hidden; animation: labin .25s ease-out both; }
+  body.labout .labsplit { animation: labout .25s ease-in both; }
+  @keyframes labin { from { width: 0; margin-left: 0; } to { width: var(--labw, 50vw); } }
+  @keyframes labout { from { width: var(--labw, 50vw); } to { width: 0; margin-left: 0; } }
 }
+@media (prefers-reduced-motion: reduce) { body.labanim .labsplit, body.labout .labsplit { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .labtab { transition: none; } }
 @media print { .labtab, .labclose, .sysset { display: none !important; } }

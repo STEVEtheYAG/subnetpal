@@ -30,8 +30,11 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     const box0 = await p.locator('#labtab').boundingBox(); assert.ok(box0.x > 1200 - 30, 'tucked away');
     await p.hover('#labtab'); await p.waitForTimeout(400);
     const box1 = await p.locator('#labtab').boundingBox(); assert.ok(box1.x < 1200 - 100, 'slid out');
-    await p.click('#labtab'); assert.ok(await p.evaluate(() => document.body.classList.contains('split')) && await p.isVisible('#labsplit'));
-    await p.click('#labclose'); assert.ok(!(await p.isVisible('#labsplit')));
+    await p.click('#labtab'); await p.waitForTimeout(60);
+    const mid = await p.locator('#labsplit').boundingBox(); await p.waitForTimeout(450);
+    const full = await p.locator('#labsplit').boundingBox(); assert.ok(mid.width < full.width - 20, 'sliding in: ' + mid.width + ' vs ' + full.width);
+    assert.ok(await p.evaluate(() => document.body.classList.contains('split')) && await p.isVisible('#labsplit'));
+    await p.click('#labclose'); await p.waitForTimeout(450); assert.ok(!(await p.isVisible('#labsplit')));
   });
   await test('explanations are on for a first-time user', async () => {
     assert.ok(await p.evaluate(() => document.body.classList.contains('showexp')));
