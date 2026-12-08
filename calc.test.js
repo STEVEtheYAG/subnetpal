@@ -1401,7 +1401,7 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v90'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v91'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1453,7 +1453,7 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v90/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v91/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
@@ -2605,4 +2605,11 @@ test('Harbourline: the Lab keeps the pasted policy sequence (no re-sort by ID) a
 test('shrinking below 1100px moves the Lab into its tab instead of hiding it', () => {
   const fs = require('fs'), app = fs.readFileSync(require('path').join(__dirname, 'app.js'), 'utf8');
   assert.ok(/wasSplit && !WIDE\.matches\) setOpen\('lab', true\)/.test(app));
+});
+test('v91 layout: full pages scroll, Lab rail button hidden from 1100px, KPIs Plan-only, Delete job and per-policy From/To exist', () => {
+  const fs = require('fs'), app = fs.readFileSync(__dirname + '/app.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
+  assert.ok(/\.frame > main, \.frame > aside \{[^}]*overflow-y: auto/.test(css));
+  assert.ok(/min-width: 1100px\) \{ \.rtabs \[data-tab="lab"\] \{ display: none/.test(css));
+  assert.ok(/#right:not\(\[data-tab="plan"\]\) \.kpis \{ display: none/.test(css));
+  assert.ok(/data-deljob/.test(app) && /function polAffects/.test(app) && /setAttribute\('data-tab', name\)/.test(app));
 });

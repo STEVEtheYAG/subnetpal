@@ -60,8 +60,17 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     await p.click('#body-plan [data-next]'); assert.ok(await p.locator('#sec-diagram.open').count());
     assert.strictEqual(await p.locator('#body-lab [data-next]').count(), 0);
   });
+  await test('v91: Lab button is gone from the desktop rail but stays below 1100px; KPIs only on Plan; policies show From/To networks', async () => {
+    assert.ok(!(await p.isVisible('.rtabs [data-tab="lab"]')), 'Lab rail button hidden at 1200px');
+    await p.setViewportSize({ width: 1050, height: 1400 }); assert.ok(await p.isVisible('.rtabs [data-tab="lab"]'), 'Lab tab kept below 1100px');
+    await p.setViewportSize({ width: 1200, height: 1400 });
+    await p.click('.rtabs [data-tab="plan"]'); assert.ok(await p.isVisible('#kpis'), 'KPIs on Plan');
+    for (const t of ['prepare', 'diagram', 'policies', 'remote', 'export']) { await p.click(`.rtabs [data-tab="${t}"]`); assert.ok(!(await p.isVisible('#kpis')), 'no KPIs on ' + t); }
+    await p.click('.rtabs [data-tab="policies"]');
+    const aff = await p.locator('#snake .paff').first().textContent(); assert.ok(/From/.test(aff) && /To/.test(aff) && /\/\d+/.test(aff), aff);
+  });
   await test('Lab intro line is visible', async () => {
-    await p.click('.rtabs [data-tab="lab"]');
+    await p.evaluate(() => document.querySelector('.rtabs [data-tab="lab"]').click());
     assert.ok(/Nothing here touches a real device/.test(await p.textContent('#body-lab .labintro')));
   });
   await test('Export: lock-out warning and pre-flight checklist visible before the Copy button', async () => {
@@ -101,6 +110,12 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     await p.click('[data-showexp] >> nth=0'); assert.ok(!(await p.evaluate(() => document.body.classList.contains('showexp'))));
     await p.reload(); await p.waitForSelector('#home:not([hidden])');
     assert.ok(!(await p.evaluate(() => document.body.classList.contains('showexp'))));
+  });
+  await test('v91: Home Delete job asks first, then removes the job; home and Client info scroll to the bottom', async () => {
+    await p.click('#btnHome'); const n0 = await p.locator('#homeCur .job').count(); assert.ok(n0 >= 1);
+    const hs = await p.evaluate(() => { const h = document.getElementById('home'); return getComputedStyle(h).overflowY; }); assert.ok(/auto|scroll/.test(hs), hs);
+    p.once('dialog', d => d.dismiss()); await p.click('#homeCur [data-deljob]'); assert.strictEqual(await p.locator('#homeCur .job').count(), n0, 'cancelled');
+    p.once('dialog', d => d.accept()); await p.click('#homeCur [data-deljob]'); assert.strictEqual(await p.locator('#homeCur .job').count(), n0 - 1 > 0 ? n0 - 1 : 1, 'deleted');
   });
   await test('no page errors', async () => { assert.deepStrictEqual(errs, []); });
 

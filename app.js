@@ -216,7 +216,7 @@
   }
   function renderHome() {
     const g = Home.group(store.clients);
-    const row = c => `<div class="job"><button type="button" class="jobmain" data-open="${esc(c.id)}"><b>${esc(c.name || 'New client')}</b><span>${c.site ? esc(c.site) + ' · ' : ''}${Home.isDone(c) ? 'Completed ' + new Date(c.completed || c.updated || 0).toLocaleDateString() : 'Updated ' + new Date(c.updated || 0).toLocaleDateString()}</span></button><button type="button" class="btn sm" data-toggle="${esc(c.id)}">${Home.isDone(c) ? 'Reopen' : 'Mark complete'}</button></div>`;
+    const row = c => `<div class="job"><button type="button" class="jobmain" data-open="${esc(c.id)}"><b>${esc(c.name || 'New client')}</b><span>${c.site ? esc(c.site) + ' · ' : ''}${Home.isDone(c) ? 'Completed ' + new Date(c.completed || c.updated || 0).toLocaleDateString() : 'Updated ' + new Date(c.updated || 0).toLocaleDateString()}</span></button><button type="button" class="btn sm" data-toggle="${esc(c.id)}">${Home.isDone(c) ? 'Reopen' : 'Mark complete'}</button><button type="button" class="btn sm danger" data-deljob="${esc(c.id)}" aria-label="Delete job ${esc(c.name || 'New client')}">Delete job</button></div>`;
     $('#homeCur').innerHTML = g.current.map(row).join('') || '<p class="hint">No current jobs. Press New job.</p>';
     $('#homeDone').innerHTML = g.done.map(row).join('') || '<p class="hint">Nothing completed yet.</p>';
     $('#homeCurN').textContent = g.current.length; $('#homeDoneN').textContent = g.done.length;
@@ -247,8 +247,14 @@
       showHome(false); setSideCollapsed(true, true); toast(`Draft job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.${open.length ? ` ${open.length} open question${open.length === 1 ? '' : 's'}${nc ? ` (${nc} conflict${nc === 1 ? '' : 's'})` : ''} kept under Things to review.` : ''}`);
     });
     $('#home').addEventListener('click', e => {
-      const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]');
-      if (o) { selectClient(o.dataset.open); showHome(false); }
+      const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]'), d = e.target.closest('[data-deljob]');
+      if (d) {
+        const c = store.clients[d.dataset.deljob]; if (!c || !confirm(`Delete "${c.name || 'New client'}"? This cannot be undone.`)) return;
+        delete store.clients[c.id];
+        const left = Object.values(store.clients).sort((x, y) => (y.updated || 0) - (x.updated || 0));
+        if (left.length) { if (store.current === c.id) selectClient(left[0].id); } else addClient(Intake.newClient('New client'));
+        save(); renderHome(); renderClientSel(); toast('Job deleted');
+      } else if (o) { selectClient(o.dataset.open); showHome(false); }
       else if (t) { const c = store.clients[t.dataset.toggle]; if (c) { Home.setDone(c, !Home.isDone(c)); save(); renderHome(); renderClientSel(); } }
     });
     $('#btnComplete').addEventListener('click', () => { const c = cur(); if (!c) return; Home.setDone(c, true); save(); toast('Moved to Past completed jobs'); showHome(true); });
@@ -1150,6 +1156,11 @@
       return `<div class="slot"><span class="snum">${k < total - 1 ? k + 1 : '\u2022'}</span><div class="snk" data-k="${k}" style="--s:${sc}">${t}</div></div>` + (k < total - 1 ? '<div class="sarrow" aria-hidden="true"><span>\u2193</span></div>' : '');
     }).join('');
   }
+  // Which networks, ports and subnets a policy touches (from and to), shown on the plank itself.
+  function polAffects(p) {
+    const ph = phOf(), end = (lab, n) => { const e = polEnd(n, ph); if (!e) return `<span class="paffe bad"><b>${lab}</b> ${esc(n)} <i>(not in plan)</i></span>`; return `<span class="paffe"><b>${lab}</b> ${esc(n === 'internet' ? 'Internet' : n === 'internal' ? 'All internal networks' : n)} &middot; <i>${esc(e.top)}${n === 'internet' || n === 'internal' ? '' : ' \u00b7 ' + esc(e.note)}</i></span>`; };
+    return end('From', p.src) + end('To', p.dst);
+  }
   function polTile(p, i, nets) {
     const deny = p.action === 'deny';
     const to = p.dst === 'internet' ? 'Internet' : p.dst === 'internal' ? 'All internal networks' : p.dst;
@@ -1157,6 +1168,7 @@
       <div class="plk"><button type="button" class="phandle" data-phandle aria-label="Drag to reorder policy ${i + 1}" title="Drag to reorder">&#8942;&#8942;</button><span class="swatch" style="background:${deny ? 'var(--bad)' : 'var(--ok)'}"></span><b class="ptitle">${esc(Policy.policyName(p))}</b>
         <span class="pflow">${esc(p.src)} &rarr; ${esc(to)}</span><span class="pchipsm">${polSvcs(p).map(x => `<span class="schip">${esc(x)}</span>`).join('')}</span>
         <span class="ntype ${deny ? 'pdeny' : 'pallow'}">${deny ? 'DENY' : 'ACCEPT'}</span>${doneBox(doneKeyPol(p))}<button type="button" class="pdelx" data-pdel aria-label="Delete policy ${i + 1}" title="Delete">&times;</button></div>
+      <div class="paff">${polAffects(p)}</div>
       <div class="pconf" hidden><b>Delete this policy?</b><span><button type="button" class="btn sm danger" data-pdelgo>Delete</button><button type="button" class="btn sm" data-pdelno>Cancel</button></span></div></div>`;
   }
   // The popup body, laid out like the hand-drawn FortiGate policy table. Every cell edits the draft; nothing is stored until Save.
@@ -1504,7 +1516,7 @@
   // Tabs at the top of the results: exactly one section is shown at a time.
   function setOpen(name, scroll) {
     if (SECTIONS.indexOf(name) < 0) name = 'plan';
-    openSec = name;
+    openSec = name; $('#right').setAttribute('data-tab', name);
     SECTIONS.forEach(s => {
       const on = s === name;
       $('#sec-' + s).classList.toggle('open', on);
@@ -1529,7 +1541,7 @@
       markSeen(b.dataset.step); setOpen(b.dataset.step, true);
     });
     SECTIONS.forEach(s => {
-      const nx = Home.nextTab(s); if (!nx) return;
+      const nx = Home.nextTab(s); if (!nx || (nx === 'lab' && window.matchMedia('(min-width:1100px)').matches)) return;
       const label = ($('.rtabs [data-tab="' + nx + '"]') || {}).textContent || nx;
       const row = document.createElement('div'); row.className = 'nextrow noprint';
       row.innerHTML = `<button type="button" class="btn primary" data-next="${nx}">Next: ${esc(label)} \u2192</button>`;
