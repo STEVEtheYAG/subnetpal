@@ -126,6 +126,20 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     p.once('dialog', d => d.dismiss()); await p.click('#homeCur [data-deljob]'); assert.strictEqual(await p.locator('#homeCur .job').count(), n0, 'cancelled');
     p.once('dialog', d => d.accept()); await p.click('#homeCur [data-deljob]'); assert.strictEqual(await p.locator('#homeCur .job').count(), n0 - 1 > 0 ? n0 - 1 : 1, 'deleted');
   });
+  await test('v97: blank job made by New job is dropped on leaving; Delete empty jobs keeps real jobs and asks first', async () => {
+    await p.click('#btnHome');
+    await p.evaluate(() => { const st = window.SubnetPal.state; ['q1', 'q2'].forEach((id, i) => { st.clients[id] = { id, name: 'New client', site: '', updated: 5 + i, intake: { counts: {} } }; }); });
+    await p.evaluate(() => document.getElementById('btnHome').click());
+    const total = await p.evaluate(() => Object.keys(window.SubnetPal.state.clients).length);
+    await p.click('#homeNew'); await p.click('#briefBlank'); await p.click('#btnHome');
+    assert.strictEqual(await p.evaluate(() => Object.keys(window.SubnetPal.state.clients).length), total, 'untouched new job dropped');
+    assert.ok(await p.locator('#homeClean:visible').count() > 0, 'button shown');
+    p.once('dialog', d => d.dismiss()); await p.click('#homeClean');
+    assert.ok(await p.evaluate(() => !!window.SubnetPal.state.clients.q1), 'cancel keeps');
+    p.once('dialog', d => d.accept()); await p.click('#homeClean');
+    assert.ok(await p.evaluate(() => !window.SubnetPal.state.clients.q1 && !window.SubnetPal.state.clients.q2), 'blank removed');
+    assert.ok(await p.evaluate(() => Object.keys(window.SubnetPal.state.clients).length) >= 1);
+  });
   await test('no page errors', async () => { assert.deepStrictEqual(errs, []); });
 
   await browser.close(); srv.kill();

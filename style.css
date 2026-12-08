@@ -1203,3 +1203,5 @@ h2{font-size:15px;color:var(--text)}
 }
 @media screen { #right .btn.primary { background: var(--sec); border-color: var(--sec); } #right .btn.primary:hover { filter: brightness(1.08); } }
 @media print { .acc-body::before { background: none !important; border: 0 !important; color: inherit !important; } }
+.homeacts { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.homeacts [hidden] { display: none; }

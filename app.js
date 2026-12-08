@@ -124,11 +124,22 @@
     const el = $('#prepbrief'); if (el && !el.hidden) el.scrollIntoView({ block: 'start' });
   }
   function selectClient(id) {
+    if (id !== freshId) dropFresh();
     store.current = id;
     const c = cur();
     Intake.migrate(c);
     Intake.applyIntake(c);
     renderClientSel(); renderIntake(); recalc(); paintBriefBtn();
+  }
+  let freshId = null;   // the blank job made by New / Start blank in this visit; dropped again if you leave it untouched
+  function dropFresh() {
+    const id = freshId; freshId = null;
+    const c = id && store.clients[id];
+    if (!c || !Home.isBlank(c) || Object.keys(store.clients).length < 2) return;
+    delete store.clients[id];
+    const l = Object.values(store.clients).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    if (store.current === id) selectClient(l[0].id); else renderClientSel();
+    save();
   }
   function addClient(c) {
     c.updated = Date.now(); store.clients[c.id] = c; selectClient(c.id);
@@ -136,7 +147,7 @@
   function bindClients() {
     $('#topClientSel').addEventListener('change', e => selectClient(e.target.value));
     $('#btnNew').addEventListener('click', () => {
-      addClient(Intake.newClient('New client'));
+      const nc = Intake.newClient('New client'); addClient(nc); freshId = nc.id;
       setSideCollapsed(false); const n = $('#i-name'); n.focus(); n.select();
     });
     $('#btnDup').addEventListener('click', () => {
@@ -160,6 +171,7 @@
   // ---------- home (jobs) ----------
   let briefRes = null;
   function showHome(on) {
+    if (on) dropFresh();
     $('#home').hidden = !on; $('#brief').hidden = true; $('#sample').hidden = true; document.body.classList.remove('onsample');
     document.body.classList.toggle('onhome', on);
     briefReset(); if (on) renderHome();
@@ -168,7 +180,7 @@
   function briefReset() { briefRes = null; $('#briefText').value = ''; $('#briefFile').value = ''; $('#briefOut').hidden = true; $('#briefMsg').textContent = ''; }
   function showBrief() { briefReset(); $('#home').hidden = true; $('#brief').hidden = false; document.body.classList.add('onhome'); $('#briefText').focus(); }
   function enterSetup(addNew) {
-    if (addNew) addClient(Intake.newClient('New client'));
+    if (addNew) { const c = Intake.newClient('New client'); addClient(c); freshId = c.id; }
     showHome(false); setSideCollapsed(false); const n = $('#i-name'); n.focus(); n.select();
   }
   async function briefFileText(f) {
@@ -232,6 +244,7 @@
     $('#homeDone').innerHTML = g.done.map(row).join('') || '<p class="hint">Nothing completed yet.</p>';
     $('#homeCurN').textContent = g.current.length; $('#homeDoneN').textContent = g.done.length;
     const blank = Home.allBlank(store.clients);   // fresh install: only the untouched placeholder job
+    const nb = Home.blankIds(store.clients).length; $('#homeClean').hidden = blank || !nb; $('#homeClean').textContent = `Delete empty jobs (${nb})`;
     $('#homeWelcome').hidden = !blank; $('#homeJobsHead').hidden = blank; $$('#home [data-jobs]').forEach(x => { x.hidden = blank; });
   }
   // Sample brief: a made-up client at Small, Medium or Large size (sample.js). Shown as a printable contract; Use this brief fills Prepare.
@@ -263,6 +276,13 @@
     $('#btnHome').addEventListener('click', () => showHome(true));
     $('#btnViewBrief').addEventListener('click', viewBrief);
     $('#homeNew').addEventListener('click', showBrief);
+    $('#homeClean').addEventListener('click', () => {
+      const ids = Home.blankIds(store.clients); if (!ids.length) return;
+      if (!confirm(`Delete ${ids.length} empty "New client" job${ids.length === 1 ? '' : 's'}? Jobs with any details are kept. This cannot be undone.`)) return;
+      ids.forEach(id => { delete store.clients[id]; });
+      if (!store.clients[store.current]) store.current = Object.keys(store.clients)[0];
+      save(); selectClient(store.current); renderHome(); renderClientSel(); toast(`${ids.length} empty job${ids.length === 1 ? '' : 's'} deleted`);
+    });
     $('#welcomeStart').addEventListener('click', showBrief);
     $('#welcomeDemo').addEventListener('click', () => { addClient(Intake.demoClient('accountancy')); setSideCollapsed(true, true); showHome(false); toast('Demo loaded. Use Next to walk through each step.', 3500); });
     $('#briefBlank').addEventListener('click', () => enterSetup(true));
