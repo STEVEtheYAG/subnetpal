@@ -822,6 +822,7 @@
   function applySplit(on) {
     document.body.classList.toggle('split', on);
     $('#btnSplit').setAttribute('aria-pressed', String(on)); $('#btnSplit').classList.toggle('on', on);
+    $('#labtab').setAttribute('aria-expanded', String(on));
     if (splitOn()) {
       Lab.unload($('#labframe')); Lab.load($('#labsplitframe')).catch(labErr);
       if (openSec === 'lab') setOpen('plan', false);
@@ -834,11 +835,16 @@
     let w = null, on = false;
     try { w = localStorage.getItem('subnetpal.labw'); on = localStorage.getItem('subnetpal.split') === '1'; } catch (e) { /* private mode */ }
     labWidth(w);
-    $('#btnSplit').addEventListener('click', () => {
-      const v = !document.body.classList.contains('split');
+    const setSplit = v => {
       try { localStorage.setItem('subnetpal.split', v ? '1' : '0'); } catch (e) { /* just not remembered */ }
       applySplit(v);
-    });
+    };
+    $('#btnSplit').addEventListener('click', () => setSplit(!document.body.classList.contains('split')));
+    $('#labtab').addEventListener('click', () => setSplit(true));
+    $('#labclose').addEventListener('click', () => { setSplit(false); $('#labtab').focus(); });
+    $('#btnBackup2').addEventListener('click', () => { $('#sysset').open = false; $('#btnBackup').click(); });
+    document.addEventListener('click', e => { const d = $('#sysset'); if (d.open && !d.contains(e.target)) d.open = false; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const d = $('#sysset'); if (d.open) { d.open = false; d.querySelector('summary').focus(); } } });
     WIDE.addEventListener('change', () => {
       const wasSplit = document.body.classList.contains('split');
       applySplit(wasSplit);

@@ -1064,3 +1064,30 @@ h2{font-size:15px;color:var(--text)}
 .kpis{margin-bottom:var(--sp2)}.stepstrip{margin-bottom:var(--sp1)}
 .bcard{padding:var(--sp2)}
 }
+
+/* ===== v88: System Settings pill (replaces the top bar) and the yellow Playground tab ===== */
+@media screen {
+  .top { position: static; background: transparent; border: 0; box-shadow: none; padding: 8px 4px 0; }
+  .sysset { position: relative; }
+  .sysset > summary { list-style: none; cursor: pointer; background: var(--panel); border: 1px solid var(--line2); }
+  .sysset > summary::-webkit-details-marker { display: none; }
+  .sysset[open] > summary { background: var(--panel2); }
+  .syspop { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; width: min(320px, calc(100vw - 24px)); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-up); padding: 8px; display: grid; gap: 4px; }
+  .sysrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 6px; }
+  .sysrow:has(> [hidden]) { display: none; }
+  .syslab { font-size: 13px; color: var(--mute); }
+  .syspop .tpop { right: 0; }
+  .syspop #themeTxt { display: inline; }
+  .labtab, .labclose { display: none; }
+}
+@media screen and (min-width: 1100px) {
+  .labtab { display: flex; align-items: center; position: fixed; right: 0; top: 50%; z-index: 30; height: 44px; padding: 0 14px 0 12px; border: 0; border-radius: 12px 0 0 12px; background: #facc15; color: #1c1917; font-weight: 600; font-size: 14px; white-space: nowrap; cursor: pointer; box-shadow: -2px 2px 10px rgba(0, 0, 0, .18); transform: translate(calc(100% - 14px), -50%); transition: transform .25s var(--ease, ease); }
+  .labtab:hover, .labtab:focus-visible { transform: translate(0, -50%); }
+  .labtab:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  body.split .labtab { display: none; }
+  body.split .labclose { display: grid; place-items: center; position: absolute; left: -10px; top: 16px; z-index: 5; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #facc15; color: #1c1917; font-weight: 600; cursor: pointer; box-shadow: 0 1px 6px rgba(0, 0, 0, .25); }
+  body.split .labsplit { position: relative; }
+  body.split #themeTxt { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) { .labtab { transition: none; } }
+@media print { .labtab, .labclose, .sysset { display: none !important; } }
