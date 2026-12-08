@@ -1170,12 +1170,12 @@ h2{font-size:15px;color:var(--text)}
   #sample .contract h2 { break-after: avoid; } #sample .contract tr { break-inside: avoid; }
 }
 
-/* ===== v92 top bar + FirewallPAL brand ===== */
+/* ===== v92 top bar + Firewall-PAL brand ===== */
 .topsel { max-width: 220px; min-height: 36px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-size: 14px; padding: 0 8px; }
 #btnViewBrief[disabled] { opacity: .45; cursor: not-allowed; }
 .brand { display: none; }
 @media screen and (min-width: 1000px) {
-  .brand { display: inline-flex; align-items: center; gap: 8px; position: fixed; left: 24px; bottom: 24px; z-index: 5; font-size: 16px; font-weight: 600; color: var(--text2, var(--text)); opacity: .8; pointer-events: none; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; position: fixed; left: 24px; bottom: 20px; z-index: 5; font-size: 16px; font-weight: 600; color: var(--text2, var(--text)); opacity: .8; pointer-events: none; }
   .brand svg { width: 24px; height: 24px; fill: none; stroke: var(--accent-t); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 }
 @media (max-width: 600px) { .topsel { max-width: 120px; } #btnViewBrief { font-size: 0; gap: 0; } }

@@ -24,12 +24,12 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     await p.click('#briefBlank'); assert.ok(!(await p.isVisible('#home')));
     await p.click('#btnHome'); assert.ok(await p.isVisible('#homeWelcome'));
   });
-  await test('top bar: Home, Client select, View brief (disabled until a brief exists), Client info; FirewallPAL brand', async () => {
+  await test('top bar: Home, Client select, View brief (disabled until a brief exists), Client info; Firewall-PAL brand', async () => {
     await p.click('#btnHome'); await p.click('#homeNew:visible, #welcomeStart:visible'); await p.click('#briefBlank');
     const ids = await p.$$eval('header.top > *', els => els.map(e => e.id).filter(Boolean));
     assert.deepStrictEqual(ids.slice(0, 4), ['btnHome', 'topClientSel', 'btnViewBrief', 'sideTab']);
     assert.ok(await p.isDisabled('#btnViewBrief'));
-    assert.ok(/FirewallPAL/.test(await p.title()) && /Firewall-PAL/.test(await p.textContent('.brand')));
+    assert.ok(/Firewall-PAL/.test(await p.title()) && /Firewall-PAL/.test(await p.textContent('.brand')));
     assert.ok(await p.locator('#topClientSel option').count() >= 1);
     await p.click('#btnHome');
   });
@@ -126,7 +126,7 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     p.once('dialog', d => d.dismiss()); await p.click('#homeCur [data-deljob]'); assert.strictEqual(await p.locator('#homeCur .job').count(), n0, 'cancelled');
     p.once('dialog', d => d.accept()); await p.click('#homeCur [data-deljob]'); assert.strictEqual(await p.locator('#homeCur .job').count(), n0 - 1 > 0 ? n0 - 1 : 1, 'deleted');
   });
-  await test('v93: blank job made by New job is dropped on leaving; Delete empty jobs keeps real jobs and asks first', async () => {
+  await test('v95: blank job made by New job is dropped on leaving; Delete empty jobs keeps real jobs and asks first', async () => {
     await p.click('#btnHome');
     await p.evaluate(() => { const st = window.SubnetPal.state; ['q1', 'q2'].forEach((id, i) => { st.clients[id] = { id, name: 'New client', site: '', updated: 5 + i, intake: { counts: {} } }; }); });
     await p.evaluate(() => document.getElementById('btnHome').click());
