@@ -1120,3 +1120,33 @@ h2{font-size:15px;color:var(--text)}
   details.cpcard[open] > summary { margin-bottom: 20px; }
   #btnDone { justify-self: start; }
 }
+
+/* ===== v91: declutter + full-height layout (desktop first; phones keep the stacked page) ===== */
+@media screen and (min-width: 900px) {
+  /* Every full-page view scrolls inside the frame, so nothing is cut off at the bottom */
+  .frame > main, .frame > aside { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+  .frame { margin: 8px; }
+  .top { margin: 10px 12px 0; }
+  .home { width: 100%; max-width: 1080px; margin: 0 auto; padding: 16px 24px 48px; box-sizing: border-box; }
+  .side { margin: 0; padding: 16px 24px 0; }
+  .sidein { padding: 8px 0 48px; }
+  #sidebody { max-width: 1120px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  #sidebody > .cphead, #sidebody > details.cpcard { grid-column: 1 / -1; }
+  .results { padding: 0 24px 48px 8px; }
+}
+@media screen and (max-width: 1099px) { #sidebody { grid-template-columns: minmax(0, 1fr) !important; max-width: 760px; } }
+@media screen {
+  .job { flex-wrap: wrap; }
+  .job .jobmain { flex: 1 1 200px; }
+  .job .btn.sm { min-height: 40px; }
+  /* Networks, addresses, policies and remote totals live on the Plan tab only */
+  #right:not([data-tab="plan"]) .kpis { display: none; }
+  #right:not([data-tab="plan"]) .stepstrip { margin-top: 0; }
+  /* Policies: what each rule touches */
+  .paff { display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 0 12px 10px 44px; font-size: 13px; color: var(--mute); }
+  .paffe b { color: var(--text); font-weight: 600; margin-right: 4px; }
+  .paffe i { font-style: normal; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .paffe.bad { color: var(--bad); }
+}
+@media screen and (min-width: 1100px) { .rtabs [data-tab="lab"] { display: none; } }
+@media print { .paff { display: none; } }
