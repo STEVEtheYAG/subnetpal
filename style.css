@@ -928,3 +928,22 @@ body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !impor
 .cl-missing { border-color: var(--bad-line); } .cl-missing .clst, .cl-missing .clword { color: var(--bad); border-color: var(--bad-line); }
 .cl-na { opacity: .7; border-style: dashed; }
 #prepbrief ul { margin: 6px 0; } #prepbrief li { margin: 4px 0; }
+
+/* ---- friendlier first use ---- */
+.welcome { background: var(--card, transparent); border: 1px solid var(--line, #d8dcef); border-radius: 18px; padding: 22px 24px; margin-bottom: 18px; }
+.welcome h2 { margin: 0 0 8px; }
+.welcome .lead { font-size: 16px; margin: 0 0 14px; max-width: 62ch; }
+.welcome .how { margin: 14px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.stepstrip { margin: 0 0 10px; }
+.stepstrip ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.stepstrip button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line, #d8dcef); background: transparent; color: inherit; border-radius: 999px; padding: 4px 12px 4px 6px; font: inherit; font-size: 14px; cursor: pointer; }
+.stepstrip button.on { border-color: currentColor; font-weight: 600; }
+.stepstrip .n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid currentColor; font-size: 12px; }
+.stepstrip button.done .n { background: var(--ok, #1c7c4d); border-color: var(--ok, #1c7c4d); color: #fff; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nextrow { display: flex; justify-content: flex-end; margin: 18px 0 4px; }
+.errlink { color: var(--bad, #b3261e); text-decoration: underline; font-weight: 600; }
+.banner.flash, #warn.flash { outline: 3px solid var(--bad, #b3261e); outline-offset: 2px; }
+.labintro { margin: 0 0 8px; font-size: 15px; }
+.remoteoff { display: grid; gap: 6px; justify-items: start; }
+.lockout { border-left: 4px solid var(--bad, #b3261e); }

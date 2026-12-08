@@ -49,9 +49,20 @@
   </div>
 </main>
 <main id="home" class="home" aria-label="Home" hidden>
-  <div class="homehead"><h2>Jobs</h2><button id="homeNew" class="btn primary" type="button">+ New job</button></div>
-  <section class="homegrp"><h3>Current jobs <span class="badge" id="homeCurN">0</span></h3><div id="homeCur" class="joblist"></div></section>
-  <section class="homegrp"><h3>Past completed jobs <span class="badge" id="homeDoneN">0</span></h3><div id="homeDone" class="joblist"></div></section>
+  <section id="homeWelcome" class="welcome" aria-label="Welcome" hidden>
+    <h2>Plan a firewall build from what the client tells you</h2>
+    <p class="lead">SubnetPal turns a client brief into an IP plan, firewall policies and FortiGate CLI, plus a plain-language report. It works offline and everything stays on this device.</p>
+    <div class="btnrow"><button id="welcomeDemo" class="btn primary" type="button">Try the demo</button><button id="welcomeStart" class="btn" type="button">Start a real job</button></div>
+    <p class="hint">The demo is a made-up 25-person office. Nothing is saved to a real client, and you can delete it.</p>
+    <ol class="how">
+      <li><b>Describe the client.</b> Paste a brief or answer a few questions.</li>
+      <li><b>Check the plan.</b> Networks, policies and VPN update as you type.</li>
+      <li><b>Export.</b> Copy the CLI, try it in the Lab, and hand over the report.</li>
+    </ol>
+  </section>
+  <div class="homehead" id="homeJobsHead"><h2>Jobs</h2><button id="homeNew" class="btn primary" type="button">+ New job</button></div>
+  <section class="homegrp" data-jobs><h3>Current jobs <span class="badge" id="homeCurN">0</span></h3><div id="homeCur" class="joblist"></div></section>
+  <section class="homegrp" data-jobs><h3>Past completed jobs <span class="badge" id="homeDoneN">0</span></h3><div id="homeDone" class="joblist"></div></section>
   <p class="hint">Jobs are saved on this device only. A job moves to Past when you press Mark complete.</p>
   <section class="homegrp backup"><h3>Back up</h3>
     <p class="hint">Browsers can lose saved data (storage full, private browsing, cleared site data). A backup file is the only copy that is yours. Restoring adds jobs and never replaces existing ones.</p>
@@ -195,6 +206,7 @@
 
     <div class="kpis" id="kpis" aria-label="Plan at a glance"></div>
 
+    <nav id="steps" class="stepstrip" aria-label="Build steps"></nav>
     <div class="expbar"><button type="button" class="btn sm" data-showexp aria-pressed="false">Show explanations</button></div>
     <div class="rtabs" role="tablist" aria-label="Results">
       <button type="button" role="tab" data-tab="prepare" aria-controls="sec-prepare">Prepare</button>
@@ -313,7 +325,7 @@
     <section class="acc" id="sec-remote" role="tabpanel">
       <div class="acc-body" id="body-remote" hidden>
         <p class="sectionsum" id="sum-remote"></p>
-        <p id="remoteoff" class="hint">Tick <b>Remote staff</b> in the intake on the left to plan VPN access.</p>
+        <div id="remoteoff" class="remoteoff"><p class="hint">Remote access is off for this client, so there is no VPN plan yet.</p><button id="remoteTurnOn" class="btn primary" type="button">Turn on remote access</button><p class="hint">Then enter how many remote staff in Client info.</p></div>
         <div id="remoteon" hidden>
           <p><b>VPN type:</b> IPsec dial-up (FortiClient, IKEv2 + EAP user login + pre-shared key)</p>
           <p class="hint warnbox" id="vpnunverified"><b>Unverified.</b> This remote access setup follows Fortinet's documented examples but has not been tested on a FortiGate or with FortiClient. Test a connection before handover. MFA (SAML) and certificates are not generated.</p>
@@ -350,8 +362,8 @@
           <label class="fld">Parent port (VLAN trunk). Empty uses a free port from the ports available, or PORT_CHANGE_ME if none is set
             <input id="ifName" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="PORT_CHANGE_ME">
           </label>
-          <p class="hint warnbox"><b>Never use the port you are managing the firewall through.</b> Changing its address or VLAN mid-paste locks you out. Use a spare port.</p>
-          <details class="more2" id="preflight"><summary>Pre-flight checklist (read before pasting)</summary>
+          <p class="hint warnbox lockout"><b>Lock-out warning.</b> Never use the port you are managing the firewall through. Changing its address or VLAN mid-paste, or the admin trusted hosts, can cut you off from the firewall. Be on the Management network or have console access before you paste.</p>
+          <details class="more2" id="preflight" open><summary>Pre-flight checklist (read before pasting)</summary>
             <ol class="fgl">
               <li>Back up the config (System > Config > Backup).</li>
               <li>Confirm which port you manage through, and do not use it as the parent port.</li>
@@ -368,7 +380,7 @@
             </ol>
           </details>
           <p id="fortinote" class="hint warnbox"></p>
-          <details class="more2" id="forticlibox"><summary>FortiOS CLI</summary>
+          <details class="more2" id="forticlibox" open><summary>FortiOS CLI (read the pre-flight checklist above first)</summary>
             <button class="btn sm" type="button" data-copy="forti">Copy FortiOS CLI</button>
             <pre class="code" id="pre-forti"></pre>
             <details class="more2"><summary>Notes (not pasted)</summary><pre class="code" id="notes-forti"></pre></details>
@@ -387,10 +399,11 @@
     </section>
     <section class="acc" id="sec-lab" role="tabpanel">
       <div class="acc-body" id="body-lab" hidden>
+        <p class="labintro"><b>Practice FortiGate. Nothing here touches a real device.</b></p>
         <p class="sectionsum" id="sum-lab">FortiOS 8.0.2 practice mock · test a build before the real FortiGate</p>
         <p class="hint exp">A practice copy of the FortiGate GUI, offline. Use <b>Send to Lab</b> next to any FortiOS CLI to type it into the mock's CLI console, then check the result in the GUI. The mock saves its own config in this browser; reset it with <span class="mono">execute factoryreset</span> in its console.</p>
         <div class="btnrow labbar"><button type="button" class="btn sm" id="labcli">Open CLI console</button><button type="button" class="btn sm" id="labforti">Send full build</button><a class="btn sm" href="lab/index.html" target="subnetpal-lab">Open in its own window</a></div>
-        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=82"></iframe>
+        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=83"></iframe>
       </div>
     </section>
   </main>
@@ -398,7 +411,7 @@
 </div>
 <div id="labsplit" class="labsplit" aria-label="FortiOS Lab (split view)">
   <div id="labdiv" class="labdiv" role="separator" aria-orientation="vertical" aria-label="Resize the Lab (drag, or arrow keys)" tabindex="0"></div>
-  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=82"></iframe>
+  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=83"></iframe>
 </div>
 
 <dialog id="carddlg" class="dlg" aria-labelledby="cardtitle">
@@ -407,6 +420,7 @@
 </dialog>
 <dialog id="clidlg" class="dlg" aria-labelledby="clititle"><div class="dlgin">
   <div class="clihead"><b id="clititle">FortiOS CLI</b></div>
+  <p class="hint warnbox lockout"><b>Before you paste:</b> back up the config and do not use the port you manage through. Full checklist: Export tab.</p>
   <p class="hint exp" id="clihelp">Open the FortiGate CLI console, then paste these lines. Nothing in it is a comment, so it is safe to paste twice. Warnings are in the notes below.</p>
   <textarea id="clitext" class="code mono" readonly spellcheck="false" aria-label="FortiOS CLI lines"></textarea>
   <details class="more2"><summary>Notes (not pasted)</summary><pre class="code" id="clinotes"></pre></details>
