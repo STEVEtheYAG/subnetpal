@@ -947,3 +947,7 @@ body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !impor
 .labintro { margin: 0 0 8px; font-size: 15px; }
 .remoteoff { display: grid; gap: 6px; justify-items: start; }
 .lockout { border-left: 4px solid var(--bad, #b3261e); }
+
+/* v84: [hidden] must win over display:flex, and the welcome title is a real heading, not a muted label */
+.homehead[hidden] { display: none; }
+.welcome h2 { font-size: 22px; line-height: 1.25; color: var(--text); margin: 0 0 8px; }
