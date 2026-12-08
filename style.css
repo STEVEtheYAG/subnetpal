@@ -1179,3 +1179,27 @@ h2{font-size:15px;color:var(--text)}
   .brand svg { width: 24px; height: 24px; fill: none; stroke: var(--accent-t); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 }
 @media (max-width: 600px) { .topsel { max-width: 120px; } #btnViewBrief { font-size: 0; gap: 0; } }
+
+/* ===== v94: always know where you are: each section has its own colour (dot in the rail, filled active pill, coloured page band) ===== */
+@media screen {
+  #right { --sec: var(--accent); }
+  #right[data-tab="prepare"] { --sec: #d97706; }
+  #right[data-tab="plan"] { --sec: #0d9488; }
+  #right[data-tab="diagram"] { --sec: #7c3aed; }
+  #right[data-tab="policies"] { --sec: #e11d48; }
+  #right[data-tab="remote"] { --sec: #2563eb; }
+  #right[data-tab="export"] { --sec: #16a34a; }
+  #right[data-tab="lab"] { --sec: #ca8a04; }
+  .rtabs button[data-tab="prepare"] { --c: #d97706; } .rtabs button[data-tab="plan"] { --c: #0d9488; } .rtabs button[data-tab="diagram"] { --c: #7c3aed; }
+  .rtabs button[data-tab="policies"] { --c: #e11d48; } .rtabs button[data-tab="remote"] { --c: #2563eb; } .rtabs button[data-tab="export"] { --c: #16a34a; } .rtabs button[data-tab="lab"] { --c: #ca8a04; }
+  .rtabs button { display: inline-flex; align-items: center; gap: 10px; }
+  .rtabs button::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--c); flex: none; opacity: .85; }
+  .rtabs button.on, .rtabs button[aria-selected="true"] { background: var(--c); color: #fff; font-weight: 600; box-shadow: 0 1px 6px color-mix(in srgb, var(--c) 45%, transparent) !important; }
+  .rtabs button.on::before, .rtabs button[aria-selected="true"]::before { background: #fff; opacity: 1; }
+  /* page band: coloured bar, tinted background, big title */
+  .acc-body::before { padding: 14px 18px; margin: 0 0 var(--sp2); border-left: 6px solid var(--sec); border-radius: 10px; background: color-mix(in srgb, var(--sec) 12%, var(--panel)); color: var(--sec); font-size: 24px; font-weight: 600; }
+  [data-theme="dark"] .acc-body::before { color: color-mix(in srgb, var(--sec) 55%, #fff); }
+  .sectionsum { margin: 0 0 var(--sp3); padding: 0 4px var(--sp2); }
+}
+@media screen { #right .btn.primary { background: var(--sec); border-color: var(--sec); } #right .btn.primary:hover { filter: brightness(1.08); } }
+@media print { .acc-body::before { background: none !important; border: 0 !important; color: inherit !important; } }
