@@ -80,6 +80,8 @@
   <aside id="side" class="side" aria-label="Client information">
 <div class="sideclip"><div class="sidein">
     <div id="sidebody">
+      <div class="cphead"><h2>Client info</h2><button id="btnBack" class="btn primary" type="button">Back to job</button></div>
+      <section class="cpcard"><h3>Job</h3>
       <div class="clientbar">
         <select id="clientSel" aria-label="Client"></select>
         <button id="btnNew" class="btn sm" type="button">New</button>
@@ -112,6 +114,8 @@
         <div id="contract-review"></div>
       </details>
 
+      </section>
+      <section class="cpcard"><h3>Client</h3>
       <label class="fld">Client name
         <input id="i-name" autocomplete="off" placeholder="e.g. Acme Ltd">
       </label>
@@ -122,6 +126,8 @@
         <input id="c-staff" inputmode="numeric" autocomplete="off" placeholder="How many people?">
       </label>
 
+      </section>
+      <section class="cpcard"><h3>Staff and growth</h3>
       <div class="fld">Expected growth
         <div id="expansion" class="seg3" role="radiogroup" aria-label="Expected growth">
           <button type="button" class="opt" role="radio" data-exp="none"><b>None</b><small>25% buffer</small></button>
@@ -137,14 +143,17 @@
       </div>
       <p class="hint exp">Always planned: Staff LAN, Management, Transit and loopback.</p>
 
-      <div class="fld">Remote access
+      </section>
+      <section class="cpcard"><h3>Remote access</h3>
+      <div class="fld">
         <div class="reqrow">
           <label class="check"><input type="checkbox" id="rem-on"> Remote staff (IPsec VPN)</label>
           <input class="cnt" id="rem-count" inputmode="numeric" autocomplete="off" placeholder="How many?" aria-label="Number of remote staff" hidden>
         </div>
       </div>
 
-      <div class="fld">About the site (steers the suggested policies)
+      </section>
+      <section class="cpcard"><h3>About the site (steers the suggested policies)</h3>
         <label class="fld">Industry
           <select id="i-industry"><option value="">Not stated (treated as office)</option><option value="office">Office</option><option value="clinic">Clinic</option><option value="school">School</option><option value="retail">Retail</option></select>
         </label>
@@ -157,7 +166,13 @@
         <label class="fld">Phones (VoIP)
           <select id="i-voip"><option value="">Not stated</option><option value="hosted">Hosted (cloud) phone system</option><option value="onprem">On-site phone system (PBX)</option></select>
         </label>
-        <div class="fld" role="radiogroup" aria-label="Firewall ports">Firewall ports
+        <label class="check"><input type="checkbox" id="i-dualwan"> Dual WAN (two internet lines)</label>
+        <label class="check"><input type="checkbox" id="i-sitevpn"> Site-to-site VPN</label>
+        <label class="check"><input type="checkbox" id="i-webfilter"> Web filtering (FortiGuard categories) on internet policies</label>
+        <p class="hint exp">Printers and card payments are ticked in the list above.</p>
+            </section>
+      <section class="cpcard"><h3>Firewall ports</h3>
+        <div class="fld" role="radiogroup" aria-label="Firewall ports">
           <span class="portmode"><label class="check"><input type="radio" name="portmode" value="new"> New ports needed (new box: port1 WAN, port2 onwards LAN)</label><label class="check"><input type="radio" name="portmode" value="existing"> The client already has ports set (enter them)</label></span>
           <span class="hint" id="portsum"></span>
         </div>
@@ -169,13 +184,8 @@
           <input id="i-wanport" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="auto: port1 on a VM, else wan1" aria-label="Internet (WAN) port">
         </label>
         </div>
-        <label class="check"><input type="checkbox" id="i-dualwan"> Dual WAN (two internet lines)</label>
-        <label class="check"><input type="checkbox" id="i-sitevpn"> Site-to-site VPN</label>
-        <label class="check"><input type="checkbox" id="i-webfilter"> Web filtering (FortiGuard categories) on internet policies</label>
-        <p class="hint exp">Printers and card payments are ticked in the list above.</p>
-      </div>
-
-      <details id="more" class="more">
+      </section>
+      <details id="more" class="more cpcard">
         <summary>More detail</summary>
         <label class="fld">Existing IP ranges in use (one per line, optional)
           <textarea id="i-existing" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="10.20.0.0/16&#10;192.168.1.0/24"></textarea>
@@ -200,7 +210,7 @@
         <p id="v6-msg" class="hint"></p>
       </details>
 
-      <button id="btnDone" class="btn primary block phoneonly" type="button">Done</button>
+      <button id="btnDone" class="btn primary block" type="button">Back to job</button>
     </div>
   </div></div>
 </aside>
@@ -410,7 +420,7 @@
         <p class="sectionsum" id="sum-lab">FortiOS 8.0.2 practice mock · test a build before the real FortiGate</p>
         <p class="hint exp">A practice copy of the FortiGate GUI, offline. Use <b>Send to Lab</b> next to any FortiOS CLI to type it into the mock's CLI console, then check the result in the GUI. The mock saves its own config in this browser; reset it with <span class="mono">execute factoryreset</span> in its console.</p>
         <div class="btnrow labbar"><button type="button" class="btn sm" id="labcli">Open CLI console</button><button type="button" class="btn sm" id="labforti">Send full build</button><a class="btn sm" href="lab/index.html" target="subnetpal-lab">Open in its own window</a></div>
-        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=89"></iframe>
+        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=90"></iframe>
       </div>
     </section>
   </main>
@@ -420,7 +430,7 @@
 <div id="labsplit" class="labsplit" aria-label="FortiGate Playground (split view)">
   <button id="labclose" class="labclose" type="button" aria-label="Close FortiGate Playground" title="Close the Playground">✕</button>
   <div id="labdiv" class="labdiv" role="separator" aria-orientation="vertical" aria-label="Resize the Lab (drag, or arrow keys)" tabindex="0"></div>
-  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=89"></iframe>
+  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=90"></iframe>
 </div>
 
 <dialog id="carddlg" class="dlg" aria-labelledby="cardtitle">

@@ -244,7 +244,7 @@
       const pr = prep(); pr.text = Brief.mergeNotes(pr.text, Brief.notes(briefRes)).slice(0, 40000);
       Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
       const nc = open.filter(o => o.status === 'conflict').length;
-      enterSetup(false); toast(`Draft job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.${open.length ? ` ${open.length} open question${open.length === 1 ? '' : 's'}${nc ? ` (${nc} conflict${nc === 1 ? '' : 's'})` : ''} kept under Things to review.` : ''}`);
+      showHome(false); setSideCollapsed(true, true); toast(`Draft job created. ${done.length} field${done.length === 1 ? '' : 's'} filled from the brief.${open.length ? ` ${open.length} open question${open.length === 1 ? '' : 's'}${nc ? ` (${nc} conflict${nc === 1 ? '' : 's'})` : ''} kept under Things to review.` : ''}`);
     });
     $('#home').addEventListener('click', e => {
       const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]');
@@ -365,7 +365,7 @@
       cur().intake.expansion = b.dataset.exp; Intake.applyIntake(cur()); renderExpansion(); touch(); recalc();
     });
     $('#v6-new').addEventListener('click', () => { const c = cur(); c.v6.prefix = Calc6.generateUla(); $('#v6-prefix').value = c.v6.prefix; touch(); recalc(); });
-    $('#btnDone').addEventListener('click', () => { setSideCollapsed(true); window.scrollTo(0, 0); });
+    ['#btnDone', '#btnBack'].forEach(id => $(id).addEventListener('click', () => { setSideCollapsed(true); $('#sideTab').focus(); window.scrollTo(0, 0); }));
   }
   // ---------- import from contract (text stays on this device: nothing here is saved, uploaded or logged) ----------
   const CONF_LABEL = { high: 'High confidence', medium: 'Worth a look', low: 'Low confidence' };
@@ -451,12 +451,13 @@
   const sideKey = () => 'subnetpal-top-' + (isPhone() ? 'm' : 'd');
   function setSideCollapsed(v, noSave) {
     $('#side').classList.toggle('collapsed', v);
+    document.body.classList.toggle('clientpage', !v);
+    if (!v) window.scrollTo(0, 0);
     $('#sideTab').setAttribute('aria-expanded', String(!v));
     if (!noSave) { try { localStorage.setItem(sideKey(), v ? '0' : '1'); } catch (e) { /* private mode: just not remembered */ } }
   }
   function initSide() {
-    let v = null; try { v = localStorage.getItem(sideKey()); } catch (e) { /* ignore */ }
-    setSideCollapsed(v === null ? isPhone() : v === '0', true); // first visit: open on desktop, closed on phones
+    setSideCollapsed(true, true); // Client info is its own page now: start on the job, open it with the Client info button
   }
   function bindSide() {
     $('#sideTab').addEventListener('click', () => setSideCollapsed(!$('#side').classList.contains('collapsed')));
