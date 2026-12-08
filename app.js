@@ -172,7 +172,7 @@
   let briefRes = null;
   function showHome(on) {
     if (on) dropFresh();
-    $('#home').hidden = !on; $('#brief').hidden = true;
+    $('#home').hidden = !on; $('#brief').hidden = true; $('#sample').hidden = true; document.body.classList.remove('onsample');
     document.body.classList.toggle('onhome', on);
     briefReset(); if (on) renderHome();
   }
@@ -247,7 +247,32 @@
     const nb = Home.blankIds(store.clients).length; $('#homeClean').hidden = blank || !nb; $('#homeClean').textContent = `Delete empty jobs (${nb})`;
     $('#homeWelcome').hidden = !blank; $('#homeJobsHead').hidden = blank; $$('#home [data-jobs]').forEach(x => { x.hidden = blank; });
   }
+  // Sample brief: a made-up client at Small, Medium or Large size (sample.js). Shown as a printable contract; Use this brief fills Prepare.
+  let sampleSize = 'small', sampleBrief = null;
+  function sampleMake() {
+    sampleBrief = Sample.generate(sampleSize);
+    $('#sampleDoc').innerHTML = Sample.contractHtml(sampleBrief);
+    $$('#sample [data-ssize]').forEach(b => { const on = b.dataset.ssize === sampleSize; b.classList.toggle('primary', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  }
+  function showSample() { $('#home').hidden = true; $('#brief').hidden = true; $('#sample').hidden = false; document.body.classList.add('onhome', 'onsample'); sampleMake(); window.scrollTo(0, 0); }
+  function useSample() {
+    const b = sampleBrief; if (!b) return;
+    const c = Intake.newClient(b.name); c.site = b.site;
+    addClient(c);
+    c.details = Prep.normDetails(b.details);
+    prep().text = b.text.slice(0, 40000);
+    Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
+    showHome(false); setSideCollapsed(true, true); setOpen('prepare', true);
+    toast('Sample job created. Check the notes, then use Send to build.', 3500);
+  }
   function bindHome() {
+    $('#welcomeSample').addEventListener('click', showSample);
+    $('#homeSample').addEventListener('click', showSample);
+    $('#sampleBack').addEventListener('click', () => showHome(true));
+    $('#sample').addEventListener('click', e => { const s = e.target.closest('[data-ssize]'); if (s) { sampleSize = s.dataset.ssize; sampleMake(); } });
+    $('#sampleRegen').addEventListener('click', sampleMake);
+    $('#samplePrint').addEventListener('click', () => window.print());
+    $('#sampleUse').addEventListener('click', useSample);
     $('#btnHome').addEventListener('click', () => showHome(true));
     $('#btnViewBrief').addEventListener('click', viewBrief);
     $('#homeNew').addEventListener('click', showBrief);

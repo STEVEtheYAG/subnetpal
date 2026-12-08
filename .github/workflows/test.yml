@@ -13,6 +13,7 @@ jobs:
       - run: node stage3.test.js
       - run: node tests/projects.test.js
       - run: node firstuse.test.js
+      - run: node sample.test.js
   browser:
     runs-on: ubuntu-latest
     steps:
@@ -26,3 +27,4 @@ jobs:
       - run: node e2e/brief.e2e.js
       - run: node e2e/checklist.e2e.js
       - run: node e2e/firstuse.e2e.js
+      - run: node e2e/sample.e2e.js
