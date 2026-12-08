@@ -109,21 +109,32 @@
   // ---------- clients ----------
   function renderClientSel() {
     const list = Object.values(store.clients).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-    $('#clientSel').innerHTML = list.map(c => `<option value="${esc(c.id)}"${c.id === store.current ? ' selected' : ''}>${esc(c.name || 'New client')}${c.site ? ' · ' + esc(c.site) : ''}</option>`).join('');
+    $('#topClientSel').innerHTML = list.map(c => `<option value="${esc(c.id)}"${c.id === store.current ? ' selected' : ''}>${esc(c.name || 'New client')}${c.site ? ' · ' + esc(c.site) : ''}</option>`).join('');
     $('#samples').innerHTML = Object.keys(Intake.SAMPLES).map(k => `<button class="btn sm" type="button" data-sample="${esc(k)}">+ ${esc(k)}</button>`).join('');
+  }
+  // View client contract/brief: enabled only when the job has a brief (c.brief); opens Prepare where the brief sections live.
+  function paintBriefBtn() {
+    const c = cur(), b = c && c.brief, has = !!(b && (b.confirmed && b.confirmed.length || b.assumptions && b.assumptions.length || b.open && b.open.length));
+    const btn = $('#btnViewBrief'); if (!btn) return;
+    btn.disabled = !has; btn.title = has ? 'Show the brief kept with this job (Prepare tab)' : 'No brief on this job yet';
+  }
+  function viewBrief() {
+    setSideCollapsed(true);
+    const t = $('.rtabs [data-tab="prepare"]'); if (t) t.click();
+    const el = $('#prepbrief'); if (el && !el.hidden) el.scrollIntoView({ block: 'start' });
   }
   function selectClient(id) {
     store.current = id;
     const c = cur();
     Intake.migrate(c);
     Intake.applyIntake(c);
-    renderClientSel(); renderIntake(); recalc();
+    renderClientSel(); renderIntake(); recalc(); paintBriefBtn();
   }
   function addClient(c) {
     c.updated = Date.now(); store.clients[c.id] = c; selectClient(c.id);
   }
   function bindClients() {
-    $('#clientSel').addEventListener('change', e => selectClient(e.target.value));
+    $('#topClientSel').addEventListener('change', e => selectClient(e.target.value));
     $('#btnNew').addEventListener('click', () => {
       addClient(Intake.newClient('New client'));
       setSideCollapsed(false); const n = $('#i-name'); n.focus(); n.select();
@@ -225,6 +236,7 @@
   }
   function bindHome() {
     $('#btnHome').addEventListener('click', () => showHome(true));
+    $('#btnViewBrief').addEventListener('click', viewBrief);
     $('#homeNew').addEventListener('click', showBrief);
     $('#welcomeStart').addEventListener('click', showBrief);
     $('#welcomeDemo').addEventListener('click', () => { addClient(Intake.demoClient('accountancy')); setSideCollapsed(true, true); showHome(false); toast('Demo loaded. Use Next to walk through each step.', 3500); });
@@ -512,6 +524,7 @@
   }
   // Prepare tab: the three brief sections that live on the job (not copied into the notes box, so there is one source for each).
   function renderPrepBrief() {
+    paintBriefBtn();
     const el = $('#prepbrief'), b = cur() && cur().brief; if (!el) return;
     if (!b || !(b.confirmed && b.confirmed.length || b.assumptions && b.assumptions.length || b.open && b.open.length)) { el.hidden = true; el.innerHTML = ''; return; }
     const conf = b.confirmed || [], ass = b.assumptions || [], open = (b.open || []).filter(o => o && o.key);
