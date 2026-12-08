@@ -45,4 +45,10 @@ t('v84: [hidden] hides the Jobs header, and the welcome title is a real heading'
   assert.ok(/\.welcome h2\s*\{[^}]*font-size:\s*22px/.test(css));
 });
 
+t('v86: spacing block present, six tab titles, planks not tapered', () => {
+  const css = require('fs').readFileSync(__dirname + '/style.css', 'utf8'), html = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
+  assert.ok(/v86 spacing rework/.test(css) && /\.snk\{width:100%!important\}/.test(css));
+  ['prepare', 'plan', 'diagram', 'policies', 'remote', 'export'].forEach(k => { assert.ok(new RegExp('#body-' + k + '::before\\{content:"').test(css), k); assert.ok(html.indexOf('id="body-' + k + '"') > 0, k); });
+});
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

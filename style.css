@@ -996,3 +996,71 @@ h2{font-size:15px;color:var(--text)}
 .rtabs button[aria-selected="true"],.rtabs button.on{background:var(--panel2);color:var(--accent-t);font-weight:600}
 }
 }
+
+/* ===== v86 spacing rework: one spacing scale (8 / 16 / 24 / 32), one page header per tab, sections as cards with a header,
+   steps + Show explanations on one row, planks full width. Screen only, print untouched. ===== */
+@media screen {
+:root{--sp1:8px;--sp2:16px;--sp3:24px;--sp4:32px}
+/* page header: tab title + one-line summary, then a divider */
+.acc-body::before{display:block;font-size:22px;font-weight:600;letter-spacing:-.01em;color:var(--text);line-height:1.2;margin:0 0 4px}
+#body-prepare::before{content:"Prepare"}#body-plan::before{content:"Plan"}#body-diagram::before{content:"Diagram"}
+#body-policies::before{content:"Policies"}#body-remote::before{content:"Remote access"}#body-export::before{content:"Export"}
+.sectionsum{margin:0 0 var(--sp3);padding:0 0 var(--sp2);border-bottom:1px solid var(--line);font-size:14px;color:var(--mute)}
+.sectionsum:empty{display:none}
+.acc-body{padding:0 0 var(--sp4)}
+/* sections: heading, then content; 32 between groups, 8-12 inside */
+.acc-body h3{font-size:16px;font-weight:600;color:var(--text);margin:var(--sp4) 0 var(--sp1)}
+.acc-body h3 .dim{font-weight:400;font-size:13px;color:var(--mute)}
+.acc-body .bh{font-size:16px;font-weight:600;color:var(--text);margin:0 0 4px}
+.bcard{padding:var(--sp3);margin:0 0 var(--sp3)}
+.bcard>.hint{margin:0 0 var(--sp2)}
+.prepgrid{gap:var(--sp3)}.prepgrid .bcard{margin:0}
+.detgrid{gap:var(--sp2) var(--sp2)}
+.fld{display:block}
+.detgrid .fld{font-size:13px;color:var(--mute)}.detgrid .fld input{margin-top:4px}
+.hint{line-height:1.5}
+.cards{margin:0 0 var(--sp4)}
+.folders{margin:0 0 var(--sp2)}
+.btnrow{gap:var(--sp1);margin:0 0 var(--sp2)}
+/* collapsible sections look like cards */
+.more2{margin:var(--sp3) 0 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:0 var(--sp2) 0}
+.more2[open]{padding-bottom:var(--sp2)}
+.more2>summary{min-height:48px}
+.more2 .more2{margin-top:var(--sp2);background:var(--panel2)}
+/* policies: planks full width, no staircase */
+.snk{width:100%!important}
+.snake{margin:var(--sp2) 0 var(--sp3)}
+.sarrow{height:16px}
+#pollist>.hint,#pollist .hint{margin:0 0 var(--sp1)}
+#polnote,#fortinote,#fortinote2{margin:var(--sp2) 0 0}
+/* export */
+.reportbox{margin:0 0 var(--sp3);padding:var(--sp2) var(--sp3);border:1px solid var(--line);border-radius:12px;background:var(--panel);display:flex;align-items:center;gap:var(--sp2);flex-wrap:wrap}
+.reportbox .btn{width:auto}.reportbox .hint{margin:0;flex:1 1 240px}
+.subtabs{margin:0 0 var(--sp2);max-width:420px}
+#out-forti>.fld{margin:0 0 var(--sp2)}
+/* remote */
+#remoteon>p{margin:0 0 var(--sp2)}
+/* home */
+.welcome .how{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:var(--sp2);margin:var(--sp3) 0 0}
+.welcome .btnrow{margin:var(--sp2) 0 var(--sp1)}
+.welcome .lead{margin:0 0 var(--sp1)}
+.homehead{margin:var(--sp3) 0 var(--sp2)}
+.homegrp{margin:0 0 var(--sp3);padding:var(--sp2) var(--sp3);border:1px solid var(--line);background:var(--panel)}
+.homegrp h3{margin:0 0 var(--sp1)}
+.homegrp:not(.backup)+.hint{margin:0 0 var(--sp3)}
+.homegrp.backup .btnrow{margin:var(--sp1) 0}
+}
+/* desktop shell: warning, steps + explanations on one row, KPIs, then the page */
+@media screen and (min-width:1000px){
+.results{grid-template-columns:168px minmax(0,1fr) auto;column-gap:var(--sp3)}
+.results>*{grid-column:2/-1}
+#warn{grid-row:1}.stepstrip{grid-row:2;grid-column:2;margin:0 0 var(--sp2);align-self:center}.expbar{grid-row:2;grid-column:3;margin:0 0 var(--sp2);align-self:center}
+.kpis{grid-row:3;margin:0 0 var(--sp4)}
+#warn:empty{display:none}
+.rtabs{grid-column:1;grid-row:1/span 30}
+.banner{margin-bottom:var(--sp2)}
+}
+@media screen and (max-width:999px){
+.kpis{margin-bottom:var(--sp2)}.stepstrip{margin-bottom:var(--sp1)}
+.bcard{padding:var(--sp2)}
+}
