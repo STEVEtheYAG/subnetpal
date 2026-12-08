@@ -1156,7 +1156,10 @@ h2{font-size:15px;color:var(--text)}
 #btnViewBrief[disabled] { opacity: .45; cursor: not-allowed; }
 .brand { display: none; }
 @media screen and (min-width: 1000px) {
-  .brand { display: inline-flex; align-items: center; gap: 6px; position: fixed; left: 12px; bottom: 10px; z-index: 5; font-size: 12px; font-weight: 600; color: var(--text2, var(--text)); opacity: .8; pointer-events: none; }
-  .brand svg { width: 16px; height: 16px; fill: none; stroke: var(--accent-t); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .brand { display: inline-flex; align-items: center; gap: 8px; position: fixed; left: 24px; bottom: 24px; z-index: 5; font-size: 16px; font-weight: 600; color: var(--text2, var(--text)); opacity: .8; pointer-events: none; }
+  .brand svg { width: 24px; height: 24px; fill: none; stroke: var(--accent-t); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 }
 @media (max-width: 600px) { .topsel { max-width: 120px; } #btnViewBrief { font-size: 0; gap: 0; } }
+
+.homeacts { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.homeacts [hidden] { display: none; }

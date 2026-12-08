@@ -65,4 +65,16 @@ t('v89: Playground slide animation present and reduced-motion safe', () => {
   assert.ok(/labanim/.test(js) && /prefers-reduced-motion/.test(js));
 });
 
+t('v93: Delete empty jobs only lists untouched blank jobs; wordmark reads Firewall-PAL', () => {
+  const I = Intake, H = Home, fs = require('fs');
+  const mk = (id, upd, f) => { const c = I.newClient('New client'); c.id = id; c.updated = upd; if (f) f(c); return c; };
+  const cl = { a: mk('a', 1), b: mk('b', 2, c => { c.name = 'Acme'; }), c: mk('c', 3), d: mk('d', 4, c => { c.intake.counts.staff = 5; }) };
+  assert.deepStrictEqual(H.blankIds(cl).sort(), ['a', 'c']);
+  assert.deepStrictEqual(H.blankIds({ a: mk('a', 1), b: mk('b', 9), c: mk('c', 5) }).sort(), ['a', 'c']);
+  assert.deepStrictEqual(H.blankIds({ a: mk('a', 1) }), []);
+  assert.deepStrictEqual(H.blankIds({ a: mk('a', 1, c => { c.name = 'X'; }) }), []);
+  assert.ok(/Firewall-PAL<\/span>/.test(fs.readFileSync(__dirname + '/index.html', 'utf8')));
+  assert.ok(/id="homeClean"/.test(fs.readFileSync(__dirname + '/index.html', 'utf8')));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

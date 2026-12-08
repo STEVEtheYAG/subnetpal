@@ -23,6 +23,14 @@
       && !String((c.prep && c.prep.text) || '').trim() && !(it.remote && it.remote.on) && !it.dualWan && !it.siteVpn
       && !Object.keys(it.req || {}).some(k => it.req[k]) && !((it.others || []).length);
   }
+  // Ids of untouched blank jobs that are safe to delete. If every job is blank, the newest one stays so Home is never empty.
+  function blankIds(clients) {
+    const ids = Object.keys(clients || {}).filter(k => clients[k] && isBlank(clients[k]));
+    if (ids.length && ids.length === Object.keys(clients).length) {
+      ids.sort((a, b) => (clients[b].updated || 0) - (clients[a].updated || 0)); ids.shift();
+    }
+    return ids;
+  }
   const allBlank = clients => Object.keys(clients || {}).map(k => clients[k]).filter(Boolean).every(isBlank);
   // The results tabs in order, and the Next button target for each (none after the last).
   const TAB_ORDER = ['prepare', 'plan', 'diagram', 'policies', 'remote', 'export', 'lab'];
@@ -30,6 +38,6 @@
   // Step strip: Brief > Prepare > Plan > Policies > Export. Brief ticks once the intake has content; the others tick once visited (c.seen).
   const STEPS = [{ id: 'brief', label: 'Brief' }, { id: 'prepare', label: 'Prepare' }, { id: 'plan', label: 'Plan' }, { id: 'policies', label: 'Policies' }, { id: 'export', label: 'Export' }];
   function stepDone(c, id) { if (!c) return false; if (id === 'brief') return !isBlank(c); return !!(c.seen && c.seen[id]); }
-  const Home = { isDone, group, setDone, isBlank, allBlank, nextTab, TAB_ORDER, STEPS, stepDone };
+  const Home = { isDone, group, setDone, isBlank, blankIds, allBlank, nextTab, TAB_ORDER, STEPS, stepDone };
   if (typeof module !== 'undefined' && module.exports) module.exports = Home; else root.Home = Home;
 })(this);
