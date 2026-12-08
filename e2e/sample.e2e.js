@@ -36,6 +36,30 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     assert.ok(notes === null || notes.includes('CLIENT BRIEF:'), 'notes');
     assert.ok(!(await p.isVisible('#sample')));
   });
+  await test('Use this brief fills Client info, the Prepare details and the plan', async () => {
+    await p.click('#btnHome'); await p.waitForSelector('#home:not([hidden])'); await p.click('#homeSample'); await p.click('[data-ssize=medium]');
+    await p.click('#sampleUse'); await p.waitForSelector('#sec-prepare.open'); await p.waitForTimeout(600);
+    const st = await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('subnetpal.v2')), d = s.data || s, c = d.clients[d.current]; return { name: c.name, site: c.site, det: c.details, it: c.intake, ports: c.portCount, wan: c.wanPort, mode: c.portMode }; });
+    assert.ok(st.name && st.site, 'name/site');
+    ['contact', 'phone', 'email', 'address', 'date', 'engineer'].forEach(k => assert.ok(st.det && st.det[k], 'detail ' + k));
+    assert.ok(+st.it.counts.staff >= 45, 'staff ' + st.it.counts.staff);
+    assert.ok(st.it.remote.on && +st.it.remote.count >= 5, 'remote');
+    assert.ok(st.it.req.servers && st.it.req.guest && st.it.req.printers, 'req flags');
+    assert.ok(st.ports >= 8 && st.wan === 'port1' && st.mode === 'existing', 'ports');
+    assert.strictEqual(await p.inputValue('#i-name'), st.name, 'i-name ' + st.name);
+    assert.strictEqual(await p.inputValue('#i-wanport'), 'port1', 'wanport');
+    assert.ok(+(await p.inputValue('#i-ports')) >= 8);
+  });
+  await test('after Use this brief the Plan has networks, Policies has rules, Prepare shows nothing left to send', async () => {
+    const nets = await p.evaluate(() => document.querySelectorAll('#cards .ncard').length);
+    assert.ok(nets >= 4, 'plan tiles ' + nets);
+    await p.click('[data-tab=policies]'); await p.waitForSelector('#sec-policies.open');
+    const pols = await p.evaluate(() => document.querySelectorAll('#pollist .pdelx').length);
+    assert.ok(pols >= 4, 'policies ' + pols);
+    const left = await p.evaluate(() => [...document.querySelectorAll('#prepsteps [data-act="net"]')].length);
+    assert.strictEqual(left, 0, 'networks still waiting for Send to build');
+    assert.ok(!(await p.isVisible('#prepsteps [data-act="remote"]')), 'remote still waiting');
+  });
   await test('Back returns to Home', async () => { await p.click('#btnHome'); await p.waitForSelector('#home:not([hidden])'); await p.click('#homeSample'); await p.click('#sampleBack'); await p.waitForSelector('#home:not([hidden])'); });
   await test('no page errors', async () => assert.deepStrictEqual(errs, []));
   await browser.close(); srv.kill();
