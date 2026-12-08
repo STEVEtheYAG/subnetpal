@@ -65,7 +65,7 @@ t('v89: Playground slide animation present and reduced-motion safe', () => {
   assert.ok(/labanim/.test(js) && /prefers-reduced-motion/.test(js));
 });
 
-t('v95: Delete empty jobs only lists untouched blank jobs', () => {
+t('v97: Delete empty jobs only lists untouched blank jobs', () => {
   const I = Intake, H = Home, fs = require('fs');
   const mk = (id, upd, f) => { const c = I.newClient('New client'); c.id = id; c.updated = upd; if (f) f(c); return c; };
   const cl = { a: mk('a', 1), b: mk('b', 2, c => { c.name = 'Acme'; }), c: mk('c', 3), d: mk('d', 4, c => { c.intake.counts.staff = 5; }) };
