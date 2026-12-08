@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>SubnetPal</title>
+<title>FirewallPAL</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="Client-intake IP planner for firewall builds. FortiGate CLI export and a plain-language client report.">
 <meta name="theme-color" content="#e4e7f7">
@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="SubnetPal">
+<meta name="apple-mobile-web-app-title" content="FirewallPAL">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -21,7 +21,8 @@
 <div class="frame">
 <header class="top">
   <button id="btnHome" class="themebtn homebtn" type="button" title="Back to the Home screen (jobs)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg>Home</button>
-  <h1 class="wordmark"><svg viewBox="0 0 24 24" aria-hidden="true" class="ico" style="width:20px;height:20px"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10v4M10.5 10v4M14 10v4M17.5 10v4"/></svg><span>SubnetPal</span></h1>
+  <select id="topClientSel" class="topsel" aria-label="Client select" title="Client select"></select>
+  <button id="btnViewBrief" class="themebtn" type="button" disabled title="No brief on this job yet"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg>View client contract/brief</button>
   <button id="sideTab" class="sidebtn" type="button" aria-controls="side" aria-expanded="true" title="Show or hide the client information"><span>Client info</span><span class="chev" aria-hidden="true">▾</span></button>
     <div class="tools">
   <details class="sysset" id="sysset">
@@ -44,6 +45,7 @@
 
 <div id="savebar" class="savebar" role="alert" hidden></div>
 
+<div class="brand" aria-label="FirewallPAL"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9.5h18M3 14.5h18M9 5v4.5M15 9.5v5M9 14.5V19"/></svg><span>FirewallPAL</span></div>
 <main id="brief" class="home brief" aria-label="New job: brief" hidden>
   <div class="homehead"><h2>New job</h2><button id="briefBlank" class="btn" type="button">Start without a brief</button></div>
   <p class="hint"><b>Stays on this device.</b> The brief is read here in the browser only. It is not uploaded and not saved, and it is cleared when you leave this screen. Only items you leave unticked are kept with the job, as client questions with the short sentence each came from. Paste text or choose a .pdf, .docx or .txt file.</p>
@@ -90,7 +92,6 @@
       <div class="cphead"><h2>Client info</h2><button id="btnBack" class="btn primary" type="button">Back to job</button></div>
       <section class="cpcard"><h3>Job</h3>
       <div class="clientbar">
-        <select id="clientSel" aria-label="Client"></select>
         <button id="btnNew" class="btn sm" type="button">New</button>
         <button id="btnComplete" class="btn sm" type="button" title="Move this job to Past completed jobs">Mark complete</button>
       </div>
@@ -427,7 +428,7 @@
         <p class="sectionsum" id="sum-lab">FortiOS 8.0.2 practice mock · test a build before the real FortiGate</p>
         <p class="hint exp">A practice copy of the FortiGate GUI, offline. Use <b>Send to Lab</b> next to any FortiOS CLI to type it into the mock's CLI console, then check the result in the GUI. The mock saves its own config in this browser; reset it with <span class="mono">execute factoryreset</span> in its console.</p>
         <div class="btnrow labbar"><button type="button" class="btn sm" id="labcli">Open CLI console</button><button type="button" class="btn sm" id="labforti">Send full build</button><a class="btn sm" href="lab/index.html" target="subnetpal-lab">Open in its own window</a></div>
-        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=92"></iframe>
+        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=93"></iframe>
       </div>
     </section>
   </main>
@@ -437,7 +438,7 @@
 <div id="labsplit" class="labsplit" aria-label="FortiGate Playground (split view)">
   <button id="labclose" class="labclose" type="button" aria-label="Close FortiGate Playground" title="Close the Playground">✕</button>
   <div id="labdiv" class="labdiv" role="separator" aria-orientation="vertical" aria-label="Resize the Lab (drag, or arrow keys)" tabindex="0"></div>
-  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=92"></iframe>
+  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=93"></iframe>
 </div>
 
 <dialog id="carddlg" class="dlg" aria-labelledby="cardtitle">
