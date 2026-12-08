@@ -1150,3 +1150,22 @@ h2{font-size:15px;color:var(--text)}
 }
 @media screen and (min-width: 1100px) { .rtabs [data-tab="lab"] { display: none; } }
 @media print { .paff { display: none; } }
+
+/* Sample brief page (v92): the contract reads like a paper document; print shows only the contract. */
+#sample .contract { background: #fff; color: #111; border: 1px solid var(--line, #d4d4d8); border-radius: 8px; padding: 32px; max-width: 820px; margin-top: 16px; font-size: 14px; line-height: 1.5; }
+#sample .contract h1 { font-size: 22px; margin: 0 0 4px; color: #111; }
+#sample .contract h2 { font-size: 15px; margin: 24px 0 8px; color: #111; border-bottom: 1px solid #ddd; padding-bottom: 4px; }
+#sample .contract table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+#sample .contract th, #sample .contract td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; vertical-align: top; color: #111; background: #fff; font-size: 13px; }
+#sample .contract th { background: #f4f4f5; }
+#sample .ctag { background: #fef3c7; color: #78350f; padding: 8px 12px; border-radius: 6px; margin: 0 0 16px; font-weight: 600; }
+#sample .cmeta { color: #555; margin: 0 0 8px; }
+#sample .csign { display: flex; gap: 32px; margin-top: 32px; }
+#sample .csign > div { flex: 1; font-size: 12px; color: #333; }
+#sample .csign span { display: block; border-bottom: 1px solid #111; height: 32px; margin-bottom: 4px; }
+@media print {
+  body.onsample .top, body.onsample .app, body.onsample #savebar, body.onsample main.home:not(#sample), body.onsample .sidebtn, body.onsample #labedge { display: none !important; }
+  body.onsample main#sample.home { display: block !important; padding: 0; margin: 0; max-width: none; }
+  body.onsample #sample .contract { border: 0; padding: 0; max-width: none; }
+  #sample .contract h2 { break-after: avoid; } #sample .contract tr { break-inside: avoid; }
+}
