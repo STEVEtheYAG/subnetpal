@@ -1,6 +1,6 @@
 {
-  "name": "FirewallPAL",
-  "short_name": "FirewallPAL",
+  "name": "Firewall-PAL",
+  "short_name": "Firewall-PAL",
   "description": "Offline IP address planner (VLSM) for firewall builds, with FortiGate CLI export.",
   "id": "./",
   "start_url": "./index.html",
