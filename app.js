@@ -90,6 +90,15 @@
 
   // ---------- toast ----------
   let toastT;
+  // Error links: "Fix the problem at the top" scrolls to the Things to review box and highlights it.
+  const FIXLINK = '<a href="#warn" class="errlink" data-toerr>Fix the problem at the top</a>';
+  function goErr() {
+    const w = $('#warn'); if (!w) return;
+    w.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    const b = w.querySelector('.banner') || w; b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 1800);
+  }
+  function setPre(el, t, none) { if (t) el.textContent = t; else el.innerHTML = none; }
+  document.addEventListener('click', e => { if (e.target.closest('[data-toerr]')) { e.preventDefault(); goErr(); } });
   function toast(msg, ms) {
     let t = $('#toast');
     if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
@@ -211,10 +220,14 @@
     $('#homeCur').innerHTML = g.current.map(row).join('') || '<p class="hint">No current jobs. Press New job.</p>';
     $('#homeDone').innerHTML = g.done.map(row).join('') || '<p class="hint">Nothing completed yet.</p>';
     $('#homeCurN').textContent = g.current.length; $('#homeDoneN').textContent = g.done.length;
+    const blank = Home.allBlank(store.clients);   // fresh install: only the untouched placeholder job
+    $('#homeWelcome').hidden = !blank; $('#homeJobsHead').hidden = blank; $$('#home [data-jobs]').forEach(x => { x.hidden = blank; });
   }
   function bindHome() {
     $('#btnHome').addEventListener('click', () => showHome(true));
     $('#homeNew').addEventListener('click', showBrief);
+    $('#welcomeStart').addEventListener('click', showBrief);
+    $('#welcomeDemo').addEventListener('click', () => { addClient(Intake.demoClient('accountancy')); setSideCollapsed(true, true); showHome(false); toast('Demo loaded. Use Next to walk through each step.', 3500); });
     $('#briefBlank').addEventListener('click', () => enterSetup(true));
     $('#briefScan').addEventListener('click', () => { briefRes = Brief.scan($('#briefText').value); renderBrief(); });
     $('#briefFile').addEventListener('change', async e => {
@@ -632,7 +645,7 @@
   let grpSel = 'all';
   function renderCards() {
     const box = $('#cards'), fb = $('#folders');
-    if (!result.ok) { box.innerHTML = '<p class="hint">Fix the problem above to see the networks.</p>'; fb.innerHTML = ''; return; }
+    if (!result.ok) { box.innerHTML = '<p class="hint">' + FIXLINK + ' to see the networks.</p>'; fb.innerHTML = ''; return; }
     const names = cur().networks.map(n => String(n.name).trim());
     const list = result.allocations.slice().sort((a, b) => names.indexOf(a.name) - names.indexOf(b.name));
     const vpn = Remote.plan(result, project()), vpnOk = !!(vpn && vpn.ok);
@@ -719,7 +732,7 @@
   function topoSvg(theme, standalone) { return Topology.build(result, project(), { cols: topoCols(), theme, color, standalone: !!standalone, vpn: Remote.plan(result, project()) }); }
   function renderTopo() {
     $('#topomsg').textContent = '';
-    $('#topo').innerHTML = result && result.ok ? topoSvg(themeNow()) : '<p class="hint">Fix the problem at the top to draw the diagram.</p>';
+    $('#topo').innerHTML = result && result.ok ? topoSvg(themeNow()) : '<p class="hint">' + FIXLINK + ' to draw the diagram.</p>';
     $('#btnSvg').disabled = $('#btnSvgCopy').disabled = !(result && result.ok);
   }
   function bindTopo() {
@@ -760,8 +773,8 @@
     ['forti', 'csv', 'text'].forEach(k => { $('#out-' + k).hidden = k !== outView; });
     const ifn = $('#ifName'); if (ifn.value !== (cur().ifName || '')) ifn.value = cur().ifName || '';
     $('#fortinote').textContent = Fmt.FORTI_NOTE;
-    const none = 'Fix the problem at the top to enable this output.';
-    ['forti', 'csv', 'text'].forEach(k => { if (k === outView) $('#pre-' + k).textContent = text(k) || none; });
+    const none = FIXLINK + ' to enable this output.';
+    ['forti', 'csv', 'text'].forEach(k => { if (k === outView) setPre($('#pre-' + k), text(k), none); });
     $('#notes-forti').textContent = notes('forti');
   }
   async function copy(t) {
@@ -780,7 +793,7 @@
   }
   function bindExp() {
     let v = null; try { v = localStorage.getItem('subnetpal.exp'); } catch (e) { /* private mode */ }
-    document.body.classList.toggle('showexp', v === '1');
+    document.body.classList.toggle('showexp', v !== '0');   // first-time users (nothing saved yet) start with explanations on; an explicit choice is remembered
     document.addEventListener('click', e => {
       const b = e.target.closest('[data-showexp]'); if (!b) return;
       const on = document.body.classList.toggle('showexp');
@@ -844,7 +857,7 @@
   }
   function sendToLab(raw) {
     const t = raw ? Fmt.cliForPaste(raw) : '';
-    if (!t) { toast('Nothing to send yet. Fix the problem at the top first.'); return; }
+    if (!t) { toast('Nothing to send yet. Fix the problem at the top first.'); goErr(); return; }
     if (/PORT_CHANGE_ME/.test(t)) { toast('Not sent: the CLI still says PORT_CHANGE_ME. In Client info, Firewall ports, pick "New ports needed" (or enter the client ports), or type a Parent port on the Export tab.', 7000); return; }
     const d = $('#clidlg'); if (d.open) { if (d.close) d.close(); else d.removeAttribute('open'); }
     if ($('#carddlg').open) closeCard();
@@ -852,21 +865,21 @@
     Lab.send(labFrame(), t).then(n => toast(`Sent ${n} lines to the Lab console`)).catch(() => toast('The Lab did not load. Reload the page.'));
   }
   function bindOutputs() {
-    $$('[data-copy]').forEach(b => { if (CLI_KINDS.indexOf(b.dataset.copy) < 0) return; const t = document.createElement('button'); t.type = 'button'; t.className = 'btn sm'; t.textContent = 'Type-in script (.ps1)'; t.title = 'For the FortiGate GUI console, which joins pasted lines. Run in PowerShell, then click the console.'; t.addEventListener('click', () => { const raw = text(b.dataset.copy); if (!raw) { toast('Nothing to download yet. Fix the problem at the top first.'); return; } downloadText('subnetpal-type-in.ps1', Fmt.cliTyper(raw)); toast('Downloaded. In PowerShell: run it, then click the console within 8 seconds.'); }); b.insertAdjacentElement('afterend', t);
+    $$('[data-copy]').forEach(b => { if (CLI_KINDS.indexOf(b.dataset.copy) < 0) return; const t = document.createElement('button'); t.type = 'button'; t.className = 'btn sm'; t.textContent = 'Type-in script (.ps1)'; t.title = 'For the FortiGate GUI console, which joins pasted lines. Run in PowerShell, then click the console.'; t.addEventListener('click', () => { const raw = text(b.dataset.copy); if (!raw) { toast('Nothing to download yet. Fix the problem at the top first.'); goErr(); return; } downloadText('subnetpal-type-in.ps1', Fmt.cliTyper(raw)); toast('Downloaded. In PowerShell: run it, then click the console within 8 seconds.'); }); b.insertAdjacentElement('afterend', t);
       const l = document.createElement('button'); l.type = 'button'; l.className = 'btn sm'; l.textContent = 'Send to Lab'; l.title = 'Type this CLI into the FortiOS mock on the Lab tab'; l.addEventListener('click', () => sendToLab(text(b.dataset.copy))); t.insertAdjacentElement('afterend', l); });
     $('#labcli').addEventListener('click', () => Lab.load(labFrame()).then(cli => cli.open()).catch(labErr));
     $('#labforti').addEventListener('click', () => sendToLab(text('forti')));
     $('.subtabs').addEventListener('click', e => { const b = e.target.closest('button[data-out]'); if (!b) return; outView = b.dataset.out; renderExport(); });
     $$('[data-copy]').forEach(b => b.addEventListener('click', async () => {
       const raw = text(b.dataset.copy), t = raw && CLI_KINDS.indexOf(b.dataset.copy) >= 0 ? Fmt.cliForPaste(raw) : raw;
-      if (!t) { toast('Nothing to copy yet. Fix the problem at the top first.'); return; }
+      if (!t) { toast('Nothing to copy yet. Fix the problem at the top first.'); goErr(); return; }
       const ok = await copy(t);
-      toast(ok ? 'Copied to the clipboard.' : 'Copy was blocked. Press and hold the text, choose Select All, then Copy.');
+      toast(ok ? (CLI_KINDS.indexOf(b.dataset.copy) >= 0 ? 'Copied. Before pasting: config backed up, and not on the port you manage through?' : 'Copied to the clipboard.') : 'Copy was blocked. Press and hold the text, choose Select All, then Copy.');
       const old = b.textContent; b.textContent = ok ? 'Copied!' : 'Copy failed'; setTimeout(() => { b.textContent = old; }, 1500);
     }));
     $('#ifName').addEventListener('input', e => { cur().ifName = e.target.value; touch(); renderExport(); });
     $('#btnReport').addEventListener('click', () => {
-      if (!result || !result.ok) { toast('Fix the problem at the top first, then generate the report.'); return; }
+      if (!result || !result.ok) { toast('Fix the problem at the top first, then generate the report.'); goErr(); return; }
       const board = Draw.normalize(prep().board);
       const html = ClientReport.build(result, project(), Topology.build(result, project(), { cols: 2, theme: 'light', color, standalone: true, plain: true, vpn: Remote.plan(result, project()) }), board.items.length ? Draw.svg(board, { standalone: true }) : '');
       const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
@@ -1233,11 +1246,11 @@
   const polOne = (i, fn) => { const p = project(), list = Policy.effective(p, result.allocations); return list[i] ? fn(result, Object.assign({}, p, { pol: { edited: true, list: [list[i]], toggles: {} } }), p.ifName, { idOffset: i, only: true, total: list.length }) : ''; };
   function polCli(i) { return polOne(i, Fmt.toPolicyFortiOS); }
   function polNotes(i) { return polOne(i, Fmt.policyNotes); }
-  function renderPolicyCli() { const t = text('polcli'); $('#pre-polcli').textContent = t || 'Fix the problem at the top to enable this output.'; $('#notes-polcli').textContent = notes('polcli'); }
+  function renderPolicyCli() { const t = text('polcli'); setPre($('#pre-polcli'), t, FIXLINK + ' to enable this output.'); $('#notes-polcli').textContent = notes('polcli'); }
   function renderPolicies() {
     const c = cur();
     $('#polnote').textContent = Policy.NOTE;
-    if (!result || !result.ok) { $('#pollist').innerHTML = '<p class="hint">Fix the problem above to edit policies.</p>'; $('#cardlist').innerHTML = ''; $('#pre-polcli').textContent = ''; return; }
+    if (!result || !result.ok) { $('#pollist').innerHTML = '<p class="hint">' + FIXLINK + ' to edit policies.</p>'; $('#cardlist').innerHTML = ''; $('#pre-polcli').textContent = ''; return; }
     const list = Policy.effective(project(), result.allocations), nets = Policy.policyNets(result.allocations);
     const lib = Policy.cardView(project(), result.allocations), libMap = new Map(lib.map(e => [e.card.id, e]));
     const offCount = lib.filter(e => e.card.type === 'policy' && !e.on).length;
@@ -1485,7 +1498,34 @@
     });
     $$('.rtabs button').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     renderSection(name);
+    renderSteps();
     if (scroll) jump();
+  }
+  // Step strip (Brief > Prepare > Plan > Policies > Export): ticks are saved with the job (c.seen), set when the user visits a step.
+  function markSeen(name) { const c = cur(); if (!c || !Home.STEPS.some(s => s.id === name)) return; c.seen = c.seen || {}; if (!c.seen[name]) { c.seen[name] = 1; save(); } }
+  function renderSteps() {
+    const c = cur(), box = $('#steps'); if (!c || !box) return;
+    box.innerHTML = '<ol>' + Home.STEPS.map((s, i) => { const d = Home.stepDone(c, s.id), on = s.id === openSec; return `<li><button type="button" data-step="${s.id}" class="${on ? 'on ' : ''}${d ? 'done' : ''}"${on ? ' aria-current="step"' : ''}><span class="n" aria-hidden="true">${d ? '\u2713' : i + 1}</span>${s.label}<span class="sr">${d ? ' (done)' : ''}</span></button></li>`; }).join('') + '</ol>';
+  }
+  function bindSteps() {
+    $('#steps').addEventListener('click', e => {
+      const b = e.target.closest('[data-step]'); if (!b) return;
+      if (b.dataset.step === 'brief') { setSideCollapsed(false); const n = $('#i-name'); n.scrollIntoView({ block: 'center' }); n.focus(); return; }
+      markSeen(b.dataset.step); setOpen(b.dataset.step, true);
+    });
+    SECTIONS.forEach(s => {
+      const nx = Home.nextTab(s); if (!nx) return;
+      const label = ($('.rtabs [data-tab="' + nx + '"]') || {}).textContent || nx;
+      const row = document.createElement('div'); row.className = 'nextrow noprint';
+      row.innerHTML = `<button type="button" class="btn primary" data-next="${nx}">Next: ${esc(label)} \u2192</button>`;
+      $('#body-' + s).appendChild(row);
+    });
+    $('#right').addEventListener('click', e => { const b = e.target.closest('[data-next]'); if (!b) return; markSeen(openSec); setOpen(b.dataset.next, true); });
+    $('#remoteTurnOn').addEventListener('click', () => {
+      const cb = $('#rem-on'); setSideCollapsed(false);
+      if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('input', { bubbles: true })); }
+      toast('Remote access on. Enter how many remote staff.', 3000);
+    });
   }
   // Bring the tab bar into view (top of the results).
   function jump() {
@@ -1494,7 +1534,7 @@
     else $('#right').scrollTo({ top: 0, behavior });
   }
   function bindAccordion() {
-    $$('.rtabs button').forEach(b => b.addEventListener('click', () => setOpen(b.dataset.tab, false)));
+    $$('.rtabs button').forEach(b => b.addEventListener('click', () => { markSeen(b.dataset.tab); setOpen(b.dataset.tab, false); }));
     $('#fitUsed').addEventListener('change', renderMap);
     const cardsBox = $('#cards');
     $('#folders').addEventListener('click', e => { const f = e.target.closest('.folder'); if (f) { grpSel = f.dataset.grp; renderCards(); const n = $('#folders').querySelector(`[data-grp="${grpSel}"]`); if (n) n.focus(); } });
@@ -1545,6 +1585,7 @@
     $('#i-parent').placeholder = cur().parentAuto === false ? 'auto' : `auto (${cur().parent || 'none free'})`;
     renderV6Msg(); renderWarn(); renderSummaries();
     if (openSec) renderSection(openSec);
+    renderSteps();
     save();
   }
 
@@ -1578,7 +1619,7 @@
   // ---------- init ----------
   load();
   buildReqs();
-  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp(); bindHome(); bindBriefQ(); bindBackup();
+  bindTheme(); bindSide(); bindClients(); bindIntake(); bindContract(); bindTopo(); bindOutputs(); bindAccordion(); bindPolicies(); bindRemote(); bindRoutes(); bindPrep(); bindCopyIps(); bindDone(); bindExp(); bindSteps(); bindHome(); bindBriefQ(); bindBackup();
   window.addEventListener('pagehide', saveNow);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
   function ensureClient() {

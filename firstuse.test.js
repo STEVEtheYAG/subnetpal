@@ -1,0 +1,41 @@
+// First-use helpers (home.js): blank-job detection, Next order, step ticks.   node firstuse.test.js
+'use strict';
+const assert = require('assert'), Home = require('./home.js'), Intake = require('./intake.js');
+let pass = 0, fail = 0;
+const t = (n, f) => { try { f(); pass++; console.log('  ok   ' + n); } catch (e) { fail++; console.log('  FAIL ' + n + '\n       ' + e.message); } };
+
+t('a fresh job is blank, a demo is not', () => {
+  assert.ok(Home.isBlank(Intake.newClient('New client')));
+  assert.ok(!Home.isBlank(Intake.demoClient('accountancy')));
+  assert.ok(!Home.isBlank(Intake.demoClient('clinic')));
+});
+t('a named or staffed job is no longer blank', () => {
+  const a = Intake.newClient('New client'); a.name = 'Acme'; assert.ok(!Home.isBlank(a));
+  const b = Intake.newClient('New client'); b.intake.counts.staff = 5; assert.ok(!Home.isBlank(b));
+  const c = Intake.newClient('New client'); c.intake.remote.on = true; assert.ok(!Home.isBlank(c));
+  const d = Intake.newClient('New client'); d.prep = { text: 'notes' }; assert.ok(!Home.isBlank(d));
+});
+t('allBlank: only placeholders -> welcome; any real job -> job list', () => {
+  const x = Intake.newClient('New client'), y = Intake.demoClient('clinic');
+  assert.ok(Home.allBlank({ [x.id]: x }));
+  assert.ok(!Home.allBlank({ [x.id]: x, [y.id]: y }));
+  assert.ok(Home.allBlank({}));
+});
+t('nextTab follows the tab order and stops at the last tab', () => {
+  assert.strictEqual(Home.nextTab('prepare'), 'plan');
+  assert.strictEqual(Home.nextTab('plan'), 'diagram');
+  assert.strictEqual(Home.nextTab('export'), 'lab');
+  assert.strictEqual(Home.nextTab('lab'), null);
+  assert.strictEqual(Home.nextTab('nope'), null);
+});
+t('step strip is Brief, Prepare, Plan, Policies, Export', () => {
+  assert.deepStrictEqual(Home.STEPS.map(s => s.id), ['brief', 'prepare', 'plan', 'policies', 'export']);
+});
+t('step ticks: brief from content, others from seen', () => {
+  const c = Intake.newClient('New client');
+  assert.ok(!Home.stepDone(c, 'brief') && !Home.stepDone(c, 'plan'));
+  c.name = 'Acme'; c.seen = { plan: 1 };
+  assert.ok(Home.stepDone(c, 'brief') && Home.stepDone(c, 'plan') && !Home.stepDone(c, 'export'));
+  assert.ok(!Home.stepDone(null, 'plan'));
+});
+console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

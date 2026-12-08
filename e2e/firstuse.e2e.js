@@ -1,0 +1,87 @@
+// Browser test for friendlier first use: welcome, demo, step strip, Next, error link, remote button, lab intro, explanations default.
+//   npm i --no-save playwright && npx playwright install chromium && node e2e/firstuse.e2e.js
+'use strict';
+const { chromium } = require('playwright');
+const { spawn } = require('child_process');
+const path = require('path'), assert = require('assert');
+const PORT = 8736, URL = `http://localhost:${PORT}/`;
+let passed = 0, failed = 0;
+const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok   ' + name); } catch (e) { failed++; console.log('  FAIL ' + name + '\n       ' + String(e.stack || e).split('\n').slice(0, 3).join('\n       ')); } };
+
+(async () => {
+  const srv = spawn('node', [path.join(__dirname, '..', 'tools', 'serve.js'), String(PORT)], { stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 700));
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1200, height: 1400 } }), p = await ctx.newPage(), errs = [];
+  p.on('pageerror', e => errs.push(e.message));
+  await p.goto(URL); await p.waitForSelector('#home:not([hidden])');
+
+  await test('fresh install: welcome shows, job list hidden, Start a real job opens the brief screen', async () => {
+    assert.ok(await p.isVisible('#homeWelcome'));
+    assert.ok(!(await p.isVisible('#homeCur')));
+    assert.ok(/offline|device/i.test(await p.textContent('#homeWelcome')));
+    await p.click('#welcomeStart'); assert.ok(await p.isVisible('#brief'));
+    await p.click('#briefBlank'); assert.ok(!(await p.isVisible('#home')));
+    await p.click('#btnHome'); assert.ok(await p.isVisible('#homeWelcome'));
+  });
+  await test('explanations are on for a first-time user', async () => {
+    assert.ok(await p.evaluate(() => document.body.classList.contains('showexp')));
+  });
+  await test('Try the demo loads a job and leaves Home', async () => {
+    await p.click('#welcomeDemo'); await p.waitForSelector('#home', { state: 'hidden' });
+    assert.ok(/Demo|accountancy|Acme|Ltd|LLP|&/i.test(await p.inputValue('#i-name')) || (await p.inputValue('#i-name')).length > 0);
+    await p.click('#btnHome');
+    assert.ok(!(await p.isVisible('#homeWelcome')), 'welcome hidden once a real job exists');
+    assert.ok(await p.isVisible('#homeCur'));
+    await p.click('#homeCur .jobmain');
+  });
+  await test('step strip shows 5 steps, Brief ticked, Plan current', async () => {
+    assert.strictEqual(await p.locator('#steps [data-step]').count(), 5);
+    assert.ok(await p.locator('#steps [data-step="brief"].done').count());
+    assert.ok(await p.locator('#steps [data-step="plan"].on').count());
+  });
+  await test('Next goes tab by tab and ticks the step left behind', async () => {
+    await p.click('.rtabs [data-tab="prepare"]');
+    await p.click('#body-prepare [data-next]');
+    assert.ok(await p.locator('#sec-plan.open').count());
+    assert.ok(await p.locator('#steps [data-step="prepare"].done').count());
+    await p.click('#body-plan [data-next]'); assert.ok(await p.locator('#sec-diagram.open').count());
+    assert.strictEqual(await p.locator('#body-lab [data-next]').count(), 0);
+  });
+  await test('Lab intro line is visible', async () => {
+    await p.click('.rtabs [data-tab="lab"]');
+    assert.ok(/Nothing here touches a real device/.test(await p.textContent('#body-lab .labintro')));
+  });
+  await test('Export: lock-out warning and pre-flight checklist visible before the Copy button', async () => {
+    await p.click('.rtabs [data-tab="export"]');
+    assert.ok(await p.isVisible('#body-export .lockout'));
+    assert.ok(await p.isVisible('#preflight li'));
+    assert.ok(await p.isVisible('[data-copy="forti"]'));
+    const y = async s => (await p.locator(s).first().boundingBox()).y;
+    assert.ok(await y('#preflight') < await y('[data-copy="forti"]'));
+  });
+  await test('Remote: turn-on button switches remote access on', async () => {
+    await p.click('.rtabs [data-tab="remote"]');
+    if (await p.isVisible('#remoteoff')) { await p.click('#remoteTurnOn'); }
+    await p.waitForSelector('#remoteon:not([hidden])');
+    assert.ok(await p.isChecked('#rem-on'));
+  });
+  await test('error link scrolls to the Things to review box', async () => {
+    await p.click('#btnHome'); await p.click('#homeNew'); await p.click('#briefBlank');
+    await p.evaluate(() => { document.querySelector('#more').open = true; });
+    await p.fill('#i-parent', '127.0.0.0/8'); await p.dispatchEvent('#i-parent', 'input');
+    await p.click('.rtabs [data-tab="export"]');
+    const link = p.locator('#body-export [data-toerr]').first();
+    await link.waitFor({ timeout: 3000 }); await link.click();
+    await p.waitForSelector('#warn .banner.flash', { timeout: 3000 });
+  });
+  await test('explanation choice is remembered (Hide stays hidden after reload)', async () => {
+    await p.click('[data-showexp] >> nth=0'); assert.ok(!(await p.evaluate(() => document.body.classList.contains('showexp'))));
+    await p.reload(); await p.waitForSelector('#home:not([hidden])');
+    assert.ok(!(await p.evaluate(() => document.body.classList.contains('showexp'))));
+  });
+  await test('no page errors', async () => { assert.deepStrictEqual(errs, []); });
+
+  await browser.close(); srv.kill();
+  console.log(`\n${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
+})();
