@@ -75,13 +75,15 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
   await test('Remote: turn-on button switches remote access on', async () => {
     await p.click('.rtabs [data-tab="remote"]');
     if (await p.isVisible('#remoteoff')) { await p.click('#remoteTurnOn'); }
-    await p.waitForSelector('#remoteon:not([hidden])');
-    assert.ok(await p.isChecked('#rem-on'));
+    assert.ok(await p.isChecked('#rem-on') && await p.isVisible('#rem-count'), 'opens Client info at the remote staff count');
+    await p.click('#btnBack'); await p.waitForSelector('#remoteon:not([hidden])');
   });
   await test('error link scrolls to the Things to review box', async () => {
     await p.click('#btnHome'); await p.click('#homeNew'); await p.click('#briefBlank');
+    assert.ok(await p.isVisible('#side') && !(await p.isVisible('#right')), 'Client info is a page');
     await p.evaluate(() => { document.querySelector('#more').open = true; });
     await p.fill('#i-parent', '127.0.0.0/8'); await p.dispatchEvent('#i-parent', 'input');
+    await p.click('#btnBack'); assert.ok(await p.isVisible('#right'));
     await p.click('.rtabs [data-tab="export"]');
     const link = p.locator('#body-export [data-toerr]').first();
     await link.waitFor({ timeout: 3000 }); await link.click();

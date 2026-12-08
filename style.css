@@ -1098,3 +1098,25 @@ h2{font-size:15px;color:var(--text)}
 @media (prefers-reduced-motion: reduce) { body.labanim .labsplit, body.labout .labsplit { animation: none; } }
 @media (prefers-reduced-motion: reduce) { .labtab { transition: none; } }
 @media print { .labtab, .labclose, .sysset { display: none !important; } }
+
+/* ===== v90: Client info is its own page (one column of section cards; the job view hides while it is open) ===== */
+@media screen {
+  .side { display: block; transition: none; padding: 0; margin: 16px 16px 0; background: transparent; border: 0; box-shadow: none; }
+  .side.collapsed { display: none; }
+  body.clientpage .app { display: none; }
+  .sideclip { overflow: visible; }
+  .sidein { max-height: none; overflow: visible; padding: 8px 0 32px; }
+  #sidebody, #sidebody { display: grid; columns: auto; gap: 24px; max-width: 760px; margin: 0 auto; }
+  #sidebody > * { break-inside: auto; margin: 0; }
+  .cphead { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .cphead h2 { margin: 0; font-size: 22px; font-weight: 600; color: var(--text); }
+  .cpcard { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; display: grid; gap: 20px; }
+  .cpcard > h3 { margin: 0; font-size: 16px; font-weight: 600; color: var(--text); }
+  .cpcard > * { margin: 0; }
+  .cpcard .fld { display: grid; gap: 8px; }
+  .cpcard .fld .fld { margin-top: 4px; }
+  .cpcard .check { margin: 4px 0; }
+  details.cpcard > summary { font-size: 16px; font-weight: 600; cursor: pointer; }
+  details.cpcard[open] > summary { margin-bottom: 20px; }
+  #btnDone { justify-self: start; }
+}
