@@ -6,8 +6,8 @@
   function resolve(stored, prefersDark) { return stored === 'dark' || stored === 'light' ? stored : prefersDark ? 'dark' : 'light'; }
   function other(theme) { return theme === 'dark' ? 'light' : 'dark'; }
   // Colour themes (each works in light and dark). First is the default.
-  const PALETTES = [['indigo', 'Indigo'], ['teal', 'Teal'], ['blugrn', 'BluGrn'], ['burg', 'Burg'], ['peach', 'Peach']];
-  function palette(stored) { return PALETTES.some(p => p[0] === stored) ? stored : 'indigo'; }
+  const PALETTES = [['zinc', 'Zinc'], ['indigo', 'Indigo'], ['teal', 'Ocean'], ['blugrn', 'BluGrn'], ['burg', 'Burg'], ['peach', 'Peach']];
+  function palette(stored) { return PALETTES.some(p => p[0] === stored) ? stored : 'zinc'; }
   // 1234 -> "1,234"; 1.2M style for big address counts so a KPI tile never overflows.
   function compact(n) {
     n = Number(n) || 0;
