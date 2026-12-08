@@ -51,4 +51,12 @@ t('v86: spacing block present, six tab titles, planks not tapered', () => {
   ['prepare', 'plan', 'diagram', 'policies', 'remote', 'export'].forEach(k => { assert.ok(new RegExp('#body-' + k + '::before\\{content:"').test(css), k); assert.ok(html.indexOf('id="body-' + k + '"') > 0, k); });
 });
 
+t('v88: System Settings pill holds the tools; yellow Playground tab wired', () => {
+  const css = require('fs').readFileSync(__dirname + '/style.css', 'utf8'), html = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
+  const pop = html.slice(html.indexOf('id="syspop"'), html.indexOf('</header>'));
+  ['themeBtn', 'tpop', 'btnSplit', 'btnInstall', 'btnBackup2', 'netpill'].forEach(i => assert.ok(pop.indexOf('id="' + i + '"') > 0, i));
+  assert.ok(/<button id="labtab"[^>]*>\s*<span>Open FortiGate Playground<\/span>/.test(html) && /id="labclose"/.test(html));
+  assert.ok(/\.labtab\s*\{[^}]*#facc15/.test(css) && /\.labtab:hover/.test(css) && /\.labtab:focus-visible/.test(css));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

@@ -24,6 +24,15 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
     await p.click('#briefBlank'); assert.ok(!(await p.isVisible('#home')));
     await p.click('#btnHome'); assert.ok(await p.isVisible('#homeWelcome'));
   });
+  await test('System Settings pill opens; Playground tab slides out and opens the split view', async () => {
+    await p.click('#sysset > summary'); assert.ok(await p.isVisible('#themeBtn') && await p.isVisible('#btnSplit'));
+    await p.keyboard.press('Escape'); assert.ok(!(await p.isVisible('#themeBtn')));
+    const box0 = await p.locator('#labtab').boundingBox(); assert.ok(box0.x > 1200 - 30, 'tucked away');
+    await p.hover('#labtab'); await p.waitForTimeout(400);
+    const box1 = await p.locator('#labtab').boundingBox(); assert.ok(box1.x < 1200 - 100, 'slid out');
+    await p.click('#labtab'); assert.ok(await p.evaluate(() => document.body.classList.contains('split')) && await p.isVisible('#labsplit'));
+    await p.click('#labclose'); assert.ok(!(await p.isVisible('#labsplit')));
+  });
   await test('explanations are on for a first-time user', async () => {
     assert.ok(await p.evaluate(() => document.body.classList.contains('showexp')));
   });
