@@ -17,7 +17,7 @@ const BRIEF = 'Client: Acme Ltd\nWe have 25 staff. The office has 40 staff. Mayb
   const ctx = await browser.newContext({ serviceWorkers: 'block' }), p = await ctx.newPage(), errs = [];
   p.on('pageerror', e => errs.push(e.message));
   await p.goto(URL); await p.waitForSelector('#home:not([hidden])');
-  await p.click('#homeNew'); await p.fill('#briefText', BRIEF); await p.click('#briefScan');
+  await p.click('#homeNew:visible, #welcomeStart:visible'); await p.fill('#briefText', BRIEF); await p.click('#briefScan');
 
   await test('scan shows a status badge on every row; only Stated rows are ticked', async () => {
     const rows = await p.$$eval('#briefFound .crow', rs => rs.map(r => ({ cls: r.className, b: (r.querySelector('.badge') || {}).textContent, tick: (r.querySelector('input[type=checkbox]') || {}).checked })));

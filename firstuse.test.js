@@ -38,4 +38,11 @@ t('step ticks: brief from content, others from seen', () => {
   assert.ok(Home.stepDone(c, 'brief') && Home.stepDone(c, 'plan') && !Home.stepDone(c, 'export'));
   assert.ok(!Home.stepDone(null, 'plan'));
 });
+t('v84: [hidden] hides the Jobs header, and the welcome title is a real heading', () => {
+  const css = require('fs').readFileSync(__dirname + '/style.css', 'utf8'), html = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
+  assert.ok(/\.homehead\[hidden\]\s*\{\s*display:\s*none/.test(css));
+  assert.ok(/<section id="homeWelcome"[^>]*>\s*<h2>/.test(html));
+  assert.ok(/\.welcome h2\s*\{[^}]*font-size:\s*22px/.test(css));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

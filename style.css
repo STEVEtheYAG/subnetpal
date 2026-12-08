@@ -947,3 +947,52 @@ body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !impor
 .labintro { margin: 0 0 8px; font-size: 15px; }
 .remoteoff { display: grid; gap: 6px; justify-items: start; }
 .lockout { border-left: 4px solid var(--bad, #b3261e); }
+
+/* v84: [hidden] must win over display:flex, and the welcome title is a real heading, not a muted label */
+.homehead[hidden] { display: none; }
+.welcome h2 { font-size: 22px; line-height: 1.25; color: var(--text); margin: 0 0 8px; }
+
+/* ===== v85 redesign (Steven picked option B, Zinc + Teal, left rail): zinc neutrals, teal accent as the new default palette,
+   compact one-row stat tiles, tabs and Show explanations on one row, left tab rail on desktop (>=1000px). ===== */
+:root[data-theme="light"][data-palette][data-palette] { --page: #fafafa; --bg: #fafafa; --panel: #ffffff; --panel2: #f4f4f5; --line: #e4e4e7; --line2: #d4d4d8; --text: #18181b; --mute: #52525b; --ok: #166534; --warn: #92400e; --bad: #b42318; }
+@media screen {
+  :root[data-theme="dark"][data-palette] { --page: #09090b; --bg: #09090b; --panel: #18181b; --panel2: #1f1f23; --line: #27272a; --line2: #3f3f46; --text: #fafafa; --mute: #a1a1aa; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; }
+}
+:root[data-theme="light"][data-palette="zinc"] { --accent: #0f766e; --accent2: #0d9488; --accent-t: #0f766e; --accent-line: #99d5cf; --hover: #0f766e1a; }
+@media screen {
+  :root[data-theme="dark"][data-palette="zinc"] { --accent: #0f766e; --accent2: #0d9488; --accent-t: #2dd4bf; --accent-line: #134e4a; --hover: #2dd4bf26; }
+}
+.sw-zinc { background: #0f766e; }
+:root{--r:10px;--tap:44px}
+body{font-size:15px;line-height:1.5}
+h2{font-size:15px;color:var(--text)}
+.card,.welcome,.homegrp{border-radius:10px}
+.top{border-radius:0;border-width:0 0 1px 0;background:var(--panel)}
+.btn.primary,button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.welcome{padding:28px 32px}
+.welcome h2{font-size:26px;letter-spacing:-.01em}
+.welcome .how{counter-reset:s;list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.welcome .how li{counter-increment:s;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px}
+.welcome .how li::before{content:counter(s);display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:13px;margin-bottom:8px}
+.welcome .how li b{display:block}
+.homebtn{flex:none;white-space:nowrap;width:auto;min-width:max-content;overflow:visible}
+@media screen {
+.results{display:flex;flex-wrap:wrap;gap:0 12px;align-content:flex-start}
+.results>*{flex:0 0 100%;order:6;min-width:0}
+#warn{order:1}.kpis{order:2}.stepstrip{order:3}
+.rtabs{order:4;flex:1 1 0;min-width:0;overflow-x:auto;margin-bottom:12px}
+.expbar{order:5;flex:0 0 auto;margin:0 0 12px}
+.kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.kpi,.kpi.hero{padding:10px 14px;border-radius:10px;flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:2px 8px}
+.kpi .kv{font-size:24px;line-height:1.1}.kpi .kl{order:-1;flex:0 0 100%}.kpi .ks{font-size:12px}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.expbar{flex:0 0 100%}}
+@media(max-width:600px){.top{flex-wrap:wrap}.tools{display:flex;flex-wrap:wrap;gap:6px;width:100%}.tools .tname,#themeTxt{display:none}.warnbox,#warn>*{font-size:13px}}
+@media(min-width:1000px){
+.results{display:grid;grid-template-columns:168px minmax(0,1fr);gap:0 20px;align-content:start}
+.results>*{grid-column:2;order:0}
+#warn,.kpis,.stepstrip,.expbar{order:0}
+.rtabs{grid-column:1;grid-row:1/span 30;position:sticky;top:12px;align-self:start;display:flex;flex-direction:column;gap:2px;overflow:visible;background:none;border:0;padding:0;margin:0}
+.rtabs button{text-align:left;justify-content:flex-start;border-radius:8px;padding:10px 12px;min-height:40px;box-shadow:none!important;border:0;background:none}
+.rtabs button[aria-selected="true"],.rtabs button.on{background:var(--panel2);color:var(--accent-t);font-weight:600}
+}
+}
