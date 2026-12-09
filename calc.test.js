@@ -1401,8 +1401,8 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v100'/.test(sw));
-  assert.ok(/const CACHE = 'subnetpal-v100'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v102'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v102'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1454,8 +1454,8 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v100/.test(sw));
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v100/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v102/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v102/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
@@ -2021,6 +2021,25 @@ test('install: manifest is installable (id, start_url, standalone, 192 + 512 ico
   await atest('docread: a .docx goes through the contract scanner', async () => {
     const t = await D.docxText(makeZip({ 'word/document.xml': WX }, 8)), r = require('./contract.js').extract(t);
     assert.ok(r.ok && r.fields.some(f => f.key === 'staff'), JSON.stringify(r.fields.map(f => f.key)));
+  });
+  await atest('docread: PDF runs that touch are one word; a space only where the page has a gap', async () => {
+    const run = (str, x, width, y, hasEOL) => ({ str, width, height: str.trim() ? 10 : 0, transform: [1, 0, 0, 1, x, y || 700], hasEOL });
+    assert.strictEqual(D.pdfPageText([run('C', 10, 6), run('l', 16, 3), run('ie', 19, 9), run('nt', 28, 10), run(' ', 38, 3), run('S', 41, 7), run('uppl', 48, 20), run('Port', 200, 20, 700, true), run('10', 10, 10, 680)]), 'Client Suppl Port\n10');
+  });
+  await atest('docread: a printed brief saved as PDF scans like the brief it came from', async () => {
+    const pdf = ['Client Supplier', 'Name Riverbend College (fictional) Example Network Services Pty Ltd', 'Site 71 George Street, Wollongong NSW 2500 Remote and on-site',
+      '2. Background', 'Riverbend College is a 46-person private secondary school.', '3. People and devices', 'Group Users Notes', 'Teachers 18 classrooms', '27 staff PCs and laptops', '6 office printers (print and scan-to-folder)',
+      '10/12/2026, 09:19 Firewall-PAL', 'https://stevetheyag.github.io/subnetpal/ 1/3',
+      '5. Networks (VLANs)', 'VLAN Name Contains Size for', '10 Staff staff PCs, laptops, tablets and phones 45', '30 Printers office printers 10', '70 IoT classroom displays 35',
+      '6. Traffic rules', '1. Staff -> Printers: allow print (TCP 9100)', '2. VPN users -> Servers: allow TCP 445; no printers', '8. Remote access', '15 users on FortiClient. They reach the servers only, no printers.',
+      '9. Site VPN', 'Site-to-site IPsec tunnel to a second depot (about 20 staff).', '10. Acceptance (done when)', 'A printer scans to the server but cannot reach the internet', 'Signatures'].join('\n');
+    const text = D.tidyPdf(pdf), r = require('./brief.js').scan(text), n = require('./prepare.js').readNotes(text);
+    const f = k => r.fields.find(x => x.key === k) || {};
+    assert.deepStrictEqual(n.networks.map(v => [v.vlan, v.name, v.size]), [['10', 'Staff', 45], ['30', 'Printers', 10], ['70', 'IoT', 35]]);
+    assert.strictEqual(n.flows.length, 2, JSON.stringify(n.flows));
+    assert.deepStrictEqual([f('staff').value, f('staff').status, f('printers').status, f('printersCount').value, f('iotCount').value, f('remoteCount').value], [46, 'stated', 'stated', 6, undefined, undefined], JSON.stringify(r.fields));
+    assert.strictEqual(n.remote, 15);
+    assert.strictEqual(f('name').value, 'Riverbend College');
   });
   await atest('docread: bad zips, missing document.xml and empty documents give friendly errors', async () => {
     await assert.rejects(() => D.docxText(new Uint8Array([1, 2, 3])), /Word \.docx/);

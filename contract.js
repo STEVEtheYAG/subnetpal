@@ -133,11 +133,11 @@
       return au ? Object.assign(clip(au[0], 0, au[0].length), { value: au[0].replace(/\s+/g, ' ').trim(), conf: 'medium', inferred: true, note: 'An address found in the text.' }) : null;
     },
     staff(S) {
-      const skip = /\b(remote|home|hybrid|guest|visitor|public|wi-?fi|wireless|temporary|contractor|vpn|iot|device|concurrent)\w*(?:\s+(?:staff|workers?|users?|employees))?\W*$/i;
-      const skipAfter = /^[^.]{0,30}\b(?:work(?:ing)?\s+from\s+home|remote(?:ly)?|wfh|hybrid|will\s+(?:visit|connect)|guests?|visitors?)\b/i;      // "five staff will work from home" is not the headcount
+      const skip = /\b(remote|home|hybrid|guest|visitor|public|wi-?fi|wireless|temporary|contractor|vpn|iot|device|concurrent)\w*(?:\s+(?:staff|workers?|users?|employees))?\W*$|\b(?:depot|branch(?: office)?|second site)\s*\(\s*(?:about|around)?\s*$/i;
+      const skipAfter = /^[^.]{0,30}\b(?:work(?:ing)?\s+from\s+home|remote(?:ly)?|wfh|hybrid|forticlient|will\s+(?:visit|connect)|guests?|visitors?)\b/i;      // "five staff will work from home" is not the headcount
       const lab = count(S, new RegExp('\\b(?:number of|no\\.? of|total|headcount|head count)\\s*(?:' + NOUN_STAFF + ')?\\s*(?:[:=\\-–]|is|of|will be)?\\s*(?:approx(?:imately|\\.)?\\s*|circa\\s*|c\\.\\s*|around\\s*)?' + NUM + '(?!\\s*(?:%|per))'), { skip, skipAfter });
       if (lab && lab.conf === 'high') return lab;
-      return count(S, new RegExp('\\b' + NUM + '(?:\\s*(?:-|–|to)\\s*' + NUM + ')?\\s+(?:full[- ]time\\s+|permanent\\s+|office[- ]based\\s+|office\\s+|on-?site\\s+)?' + NOUN_STAFF + '\\b'), { skip, skipAfter }) || lab;
+      return count(S, new RegExp('\\b' + NUM + '(?:\\s*(?:-|–|to)\\s*' + NUM + ')?(?:-person\\b|\\s+(?:full[- ]time\\s+|permanent\\s+|office[- ]based\\s+|office\\s+|on-?site\\s+)?' + NOUN_STAFF + '\\b(?!\\s+(?:pcs?|laptops?|computers?|desktops?)\\b))'), { skip, skipAfter }) || lab;
     },
     guest: S => feature(S, /\b(?:guest|visitor|public)\s*(?:wi-?fi|wifi|wireless|network|access|internet|vlan|ssid)\b|\b(?:patient|customer)s?(?:'s)?\s+(?:waiting[- ]room\s+)?(?:wi-?fi|wifi|wireless)\b|\bwaiting[- ]room\s+(?:wi-?fi|wifi|wireless)\b|\bseparate guest\b/),
     guestCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:concurrent\\s+)?(?:guest|visitor|patient)s?(?:\\s+(?:users|devices|clients))?\\b')),
@@ -201,8 +201,8 @@
       return onprem.length ? found(onprem[0], { value: 'onprem', conf: COND.test(onprem[0].s) ? 'low' : 'medium' }) : null;
     },
     voiceCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:ip\\s+)?(?:phones?|handsets?|extensions?|desk ?phones?)\\b')),
-    printers: S => feature(S, /\b(?:printers?|copiers?|mfps?|multi-?function (?:devices?|printers?)|photocopiers?)\b/),
-    printersCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:network\\s+)?(?:printers?|copiers?|mfps?|photocopiers?)\\b')),
+    printers: S => feature(S.filter(s => !/(?:->|→|\breach(?:es)?\b).*\bno printers\b/i.test(s)), /\b(?:printers?|copiers?|mfps?|multi-?function (?:devices?|printers?)|photocopiers?)\b/),
+    printersCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:network\\s+|office\\s+)?(?:printers?|copiers?|mfps?|photocopiers?)\\b')),
     siteVpn: S => feature(S, /\bsite[- ]to[- ]site\b|\bs2s\b|\bipsec tunnels?\b|\bvpn (?:tunnel|link) (?:to|between)\b/),
   };
 
@@ -217,7 +217,7 @@
     if (/^%PDF-|^PK\u0003\u0004/.test(t.slice(0, 8)) || (t.slice(0, 2000).match(/[\u0000-\u0008]/g) || []).length > 20) {
       return { ok: false, error: 'This looks like a PDF or Word file, which is not supported yet. Copy the text out of it and paste it here.', fields: [], missing: [] };
     }
-    const S = sentences(t), fields = [], missing = [];
+    const S = sentences(t.replace(/\b(VLAN)[ \t]*\d{1,4}\b/gi, '$1')), fields = [], missing = [];   // a VLAN id is not a device count: "VLAN 70 IoT" is not 70 IoT devices
     FIELDS.forEach(f => {
       let r = null; try { r = EX[f.key](S, t); } catch (e) { r = null; }
       if (!r || r.value === undefined || r.value === '' || (f.type === 'number' && !(r.value >= 1))) { missing.push({ key: f.key, label: f.label }); return; }

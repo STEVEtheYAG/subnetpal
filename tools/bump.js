@@ -7,5 +7,5 @@ const ed = (p, pairs) => { let s = fs.readFileSync(f(p), 'utf8'); pairs.forEach(
 ed('sw.js', [[/subnetpal-v\d+/, 'subnetpal-v' + n]]);
 ed('calc.test.js', [[/subnetpal-v\d+/g, 'subnetpal-v' + n]]);   // the cache-bump tests pin the current number
 ed('index.html', [[/lab\/index\.html\?v=\d+/g, 'lab/index.html?v=' + n]]);
-ed('lab/index.html', [[/SubnetPal Lab build \d+/, 'SubnetPal Lab build ' + n], [/bobcheck\.js\?v=\d+/, 'bobcheck.js?v=' + n], [/bob\.js\?v=\d+/, 'bob.js?v=' + n]]);
+ed('lab/index.html', [[/SubnetPal Lab build \d+/, 'SubnetPal Lab build ' + n], [/bobcheck\.js\?v=\d+/, 'bobcheck.js?v=' + n], [/bob\.js\?v=\d+/, 'bob.js?v=' + n], [/planbar\.js\?v=\d+/, 'planbar.js?v=' + n]]);
 console.log('bumped to', n);
