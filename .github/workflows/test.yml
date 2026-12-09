@@ -28,3 +28,4 @@ jobs:
       - run: node e2e/checklist.e2e.js
       - run: node e2e/firstuse.e2e.js
       - run: node e2e/sample.e2e.js
+      - run: node e2e/pills.e2e.js

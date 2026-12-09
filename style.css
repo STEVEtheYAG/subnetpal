@@ -1205,3 +1205,22 @@ h2{font-size:15px;color:var(--text)}
 @media print { .acc-body::before { background: none !important; border: 0 !important; color: inherit !important; } }
 .homeacts { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 .homeacts [hidden] { display: none; }
+
+/* v97: KPI chip strip on Home, filter pills with counts on Brief and Policies */
+@media screen {
+  .kchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 var(--s2, 16px); }
+  .kchip { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); color: var(--mute); font-size: 13px; }
+  .kchips[hidden] { display: none; }
+  .kchip b { color: var(--text); font-size: 15px; }
+  .kchip.warn { border-color: var(--warn-line); color: var(--warn); } .kchip.warn b { color: var(--warn); }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
+  .pills[hidden] { display: none; }
+  .pill { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; background: var(--panel); color: var(--mute); cursor: pointer; }
+  .pill .pn { margin-left: 4px; padding: 1px 7px; border-radius: 99px; background: var(--panel2); font-size: 11px; }
+  .pill.on { background: var(--accent-t); border-color: var(--accent-t); color: #fff; } .pill.on .pn { background: rgba(255, 255, 255, .22); color: #fff; }
+  .pill:disabled { opacity: .45; cursor: default; }
+  .pill:focus-visible { outline: 2px solid var(--accent-t); outline-offset: 2px; }
+  .checklist[data-f="missing"] .cl:not(.cl-missing), .checklist[data-f="confirm"] .cl:not(.cl-confirm), .checklist[data-f="confirmed"] .cl:not(.cl-confirmed), .checklist[data-f="na"] .cl:not(.cl-na) { display: none; }
+  #snake[data-f]:not([data-f="all"]) .sarrow { display: none; }
+  #snake[data-f="allow"] .slot:not([data-pk~="allow"]):not([data-pk="final"]), #snake[data-f="deny"] .slot:not([data-pk~="deny"]):not([data-pk="final"]), #snake[data-f="internet"] .slot:not([data-pk~="internet"]):not([data-pk="final"]) { display: none; }
+}

@@ -38,6 +38,12 @@
   // Step strip: Brief > Prepare > Plan > Policies > Export. Brief ticks once the intake has content; the others tick once visited (c.seen).
   const STEPS = [{ id: 'brief', label: 'Brief' }, { id: 'prepare', label: 'Prepare' }, { id: 'plan', label: 'Plan' }, { id: 'policies', label: 'Policies' }, { id: 'export', label: 'Export' }];
   function stepDone(c, id) { if (!c) return false; if (id === 'brief') return !isBlank(c); return !!(c.seen && c.seen[id]); }
-  const Home = { isDone, group, setDone, isBlank, blankIds, allBlank, nextTab, TAB_ORDER, STEPS, stepDone };
+  // KPI chip strip numbers: jobs, current, completed, and client questions still open on current jobs.
+  function kpis(clients) {
+    const g = group(clients);
+    const open = g.current.reduce((n, c) => n + (c.brief && Array.isArray(c.brief.open) ? c.brief.open.length : 0), 0);
+    return { jobs: g.current.length + g.done.length, current: g.current.length, done: g.done.length, open };
+  }
+  const Home = { kpis, isDone, group, setDone, isBlank, blankIds, allBlank, nextTab, TAB_ORDER, STEPS, stepDone };
   if (typeof module !== 'undefined' && module.exports) module.exports = Home; else root.Home = Home;
 })(this);
