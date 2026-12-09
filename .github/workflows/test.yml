@@ -24,6 +24,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node e2e/persistence.e2e.js
       - run: node e2e/lab.e2e.js
+      - run: node e2e/bobcorpus.e2e.js
       - run: node e2e/brief.e2e.js
       - run: node e2e/checklist.e2e.js
       - run: node e2e/firstuse.e2e.js

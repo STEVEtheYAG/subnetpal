@@ -502,5 +502,21 @@ test('Bob: a loopback address object is not reported as unused', () => {
   assert.ok(u && u.why.includes('SP_Spare') && !u.why.includes('SP_Loopback'), u && u.why);
 });
 
+console.log('\nBOB-02: found by the Bob corpus (e2e/bobcorpus.e2e.js)');
+test('Bob: DMZ is left out of the internal group on purpose; another network left out is still flagged', () => {
+  const iface = (n, ip, role) => `    edit "${n}"\n        set ip ${ip} 255.255.255.0\n        set role ${role}\n    next\n`;
+  const cfg = 'config system interface\n' + iface('Staff', '10.1.1.1', 'lan') + iface('Web_V80', '10.1.2.1', 'dmz') + iface('DMZ_V81', '10.1.3.1', 'lan') + iface('Lab', '10.1.4.1', 'lan') +
+    'end\nconfig firewall address\n    edit "A"\n        set subnet 10.1.1.0 255.255.255.0\n    next\nend\nconfig firewall addrgrp\n    edit "SP_INTERNAL"\n        set member "A"\n    next\nend\n';
+  const t = BK.check(cfg, 'all').findings.map(f => f.title).filter(x => /misses/.test(x));
+  assert.deepStrictEqual(t, ['"SP_INTERNAL" misses Lab']);
+});
+test('remote access policies are moved above the final deny, and the login lock-out is set without a Management network', () => {
+  const c = I.demoClient('accountancy'); c.ifName = 'port5'; c.networks = c.networks.filter(n => n.role !== 'Mgmt');
+  const p = I.toProject(c), r = C.plan(p), vpn = F.toRemoteFortiOS(r, p, 'port5'), main = F.toFortiOS(r, p, 'port5');
+  const ids = (vpn.match(/edit 3\d{3}/g) || []).map(x => x.slice(5));
+  assert.ok(ids.length && ids.every(id => vpn.includes(`move ${id} before 1000`)), vpn);
+  assert.ok(/set admin-lockout-threshold 3\n    set admin-lockout-duration 300/.test(main) && !/config system admin/.test(main));
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

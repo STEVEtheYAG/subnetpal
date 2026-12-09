@@ -264,7 +264,7 @@
     const internalG = Object.keys(x.grp).find(g => /internal/i.test(g));
     if (internalG) {
       const r = ranges(x, internalG) || [];
-      const miss = x.ifs.filter(i => i.c && i.role !== 'wan' && i.type !== 'loopback' && !/loop|guest/i.test(i.name) && !inside([{ start: i.c.start, end: i.c.end }], r));   // guest stays out on purpose
+      const miss = x.ifs.filter(i => i.c && i.role !== 'wan' && i.type !== 'loopback' && i.role !== 'dmz' && !/loop|guest|dmz/i.test(i.name) && !inside([{ start: i.c.start, end: i.c.end }], r));   // guest and DMZ stay out on purpose
       const objFor = i => Object.keys(x.addr).find(n => { const c = cidr(x.addr[n].set.subnet); return c && c.net === i.c.net && c.len === i.c.len; });
       if (miss.length) { groupsOk = false; add('Medium', `"${internalG}" misses ${miss.map(i => i.name).join(', ')}`, 'Block rules that use the internal group will not protect these networks.', `config firewall addrgrp\n    edit ${qq(internalG)}\n        append member ${miss.map(i => qq(objFor(i) || '<address for ' + i.name + '>')).join(' ')}\n    next\nend`, internalG); }
     }
