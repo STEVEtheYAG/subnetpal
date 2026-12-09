@@ -32,12 +32,13 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
       const fails = out.filter(x => /Command fail/.test(x[1]) && !/^delete /.test(x[0])); assert.deepStrictEqual(fails.map(h => h[0] + ' => ' + h[1].split('\n')[0]), [], key);
     } await pg.close();
   });
-  await test('FGT-01: a dual WAN build pastes into the Lab; SD-WAN is skipped with a labelled note, zone route and zone policies are accepted', async () => {
+  await test('FGT-01: a dual WAN build pastes into the Lab; SD-WAN is not simulated but kept as text, zone route and zone policies are accepted', async () => {
     const pg = await lab(); const c = I.demoClient('clinic'); c.ifName = 'port5'; c.intake.dualWan = true; const p = I.toProject(c), r = C.plan(p);
     const cli = F.toFortiOSRaw(r, p, 'port5').split('\n').map(l => l.trim()).filter(l => l && l[0] !== '#');
     const out = await run(pg, cli), sk = out.find(x => x[0] === 'config system sdwan');
     assert.ok(sk && /SD-WAN is not simulated/.test(sk[1]) && /Lab restriction/.test(sk[1]));
     assert.ok(/set sdwan-zone "virtual-wan-link"/.test(last(await run(pg, ['show router static 101']))));
+    assert.ok(/config system sdwan\n    set status enable\n    config members/.test(last(await run(pg, ['show full-configuration']))), 'the sdwan block is kept for Bob');
     assert.ok(/set dstintf "virtual-wan-link"/.test(last(await run(pg, ['show firewall policy 1001']))) || /virtual-wan-link/.test(last(await run(pg, ['show firewall policy']))));
     await pg.close();
   });
