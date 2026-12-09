@@ -484,10 +484,10 @@
     let out = '';
     for (let i = 1; i <= Math.min(doc.numPages, 200) && out.length < Contract.MAX_CHARS; i++) {
       const tc = await (await doc.getPage(i)).getTextContent();
-      out += tc.items.map(it => (it.str || '') + (it.hasEOL ? '\n' : ' ')).join('') + '\n';
+      out += DocRead.pdfPageText(tc.items) + '\n';
     }
     try { doc.destroy(); } catch (_) {}
-    out = out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    out = DocRead.tidyPdf(out).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     if (!out) throw new Error('No text found in that PDF. It may be a scan (pictures of pages). Paste the text instead.');
     return out;
   }

@@ -63,6 +63,49 @@
   }
 
   // bytes: Uint8Array of a .docx. Returns the plain text (throws Error with a friendly message).
+  // One PDF page's text items (PDF.js getTextContent) as text. Printed PDFs cut words into several runs for kerning,
+  // so runs that touch are joined as they are; a space is added only where the page shows a gap between them.
+  function pdfPageText(items) {
+    let out = '', last = null;
+    for (const it of items) {
+      const str = it.str || '';
+      if (str && last && !/\s$/.test(out) && !/^\s/.test(str)) {
+        const dx = it.transform[4] - last.end, dy = Math.abs(it.transform[5] - last.y);
+        if (dy > last.h * 0.5 || dx > last.h * 0.15 || dx < -last.h) out += ' ';
+      }
+      out += str;
+      if (str.trim()) last = { end: it.transform[4] + it.width, y: it.transform[5], h: it.height || 10 };
+      if (it.hasEOL) { out += '\n'; last = null; }
+    }
+    return out;
+  }
+  // A printed brief (the sample contract saved as PDF) read back as lines: drop the browser's print header and footer,
+  // rejoin wrapped sentences, and turn its headings and tables into the notes layout the brief scanner reads.
+  const HEADS = { 'people and devices': 'PEOPLE', servers: 'SERVERS', 'networks (vlans)': 'NETWORK NEEDS', 'traffic rules': 'FLOWS', administration: 'ADMIN', 'remote access': 'REMOTE VPN', 'site vpn': 'SITE VPN', 'acceptance (done when)': 'DONE WHEN' };
+  function tidyPdf(text) {
+    const lines = [];
+    String(text || '').split('\n').forEach(l0 => {
+      const l = l0.trim();
+      if (/^\d{1,2}\/\d{1,2}\/\d{2,4}, \d{1,2}:\d{2}\b/.test(l) || /^(?:https?|file):\/\/\S+ \d+\/\d+$/.test(l)) return;   // print header / footer
+      const prev = lines[lines.length - 1];
+      if (prev && /^[a-z]/.test(l) && /[a-z0-9,]$/.test(prev) && prev.length > 60) lines[lines.length - 1] = prev + ' ' + l;
+      else lines.push(l);
+    });
+    if (!lines.some(l => /^VLAN Name Contains Size for$/i.test(l))) return lines.join('\n');   // some other document: leave its layout alone
+    const out = []; let sec = '', m;
+    for (const l of lines) {
+      if ((m = /^\d{1,2}\. (.+)$/.exec(l)) && HEADS[m[1].toLowerCase()]) { sec = HEADS[m[1].toLowerCase()]; out.push('', sec); continue; }
+      if (/^Signatures$/i.test(l)) break;
+      if (/^(?:Client Supplier|Group Users Notes|Server Purpose Port|VLAN Name Contains Size for)$/i.test(l) || /^(?:Contact|Email) /.test(l)) continue;
+      if (!sec && (m = /^Name (.+?) \(fictional\)/.exec(l))) out.push('Client name: ' + m[1]);
+      else if (!sec && (m = /^Site (.+?)(?: Remote and on-site)?$/.exec(l))) out.push('Site: ' + m[1]);
+      else if (sec === 'NETWORK NEEDS' && (m = /^(\d{1,4}) (\S+) (.+) (\d{1,5})$/.exec(l))) out.push(`- VLAN ${m[1]} ${m[2]}: ${m[3]}. Size for ${m[4]}`);
+      else if (sec === 'PEOPLE' && (m = /^(\D+?) (up to )?(\d{1,5}) (.+)$/.exec(l))) out.push(`- ${m[1]}: ${m[2] || ''}${m[3]}, ${m[4]}`);
+      else if (sec === 'SERVERS' && (m = /^(.*?\bserver) (.+) ((?:TCP|UDP) \d{1,5})$/i.exec(l))) out.push(`- ${m[1]}: ${m[2]}, ${m[3]}`);
+      else out.push(l);
+    }
+    return out.join('\n');
+  }
   async function docxText(bytes) {
     const ent = zipEntry(bytes, 'word/document.xml');
     if (!ent) throw new Error('That does not look like a Word .docx file. Paste the text instead.');
@@ -74,5 +117,5 @@
     return text;
   }
 
-  return { MAX_BYTES, OLD_DOC_MSG, kind, zipEntry, xmlToText, docxText };
+  return { MAX_BYTES, OLD_DOC_MSG, kind, zipEntry, xmlToText, pdfPageText, tidyPdf, docxText };
 }));
