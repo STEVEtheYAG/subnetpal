@@ -470,5 +470,37 @@ test('Bob still flags a placeholder PSK as High on the generated remote snippet'
   assert.ok(f.some(x => x.sev === 'High' && /placeholder pre-shared key/.test(x.title))); assert.ok(!f.some(x => /uses IKEv1/.test(x.title)));
 });
 
+console.log('\nBob on a dual WAN build in the Lab: SD-WAN zone read as internet, block kept as text, hostname set');
+const LS = require('./lab/sdwan.js');
+const sdwanTitles = f => f.map(x => x.title).filter(t => /NAT on an internal flow|virtual-wan-link|destination "all"/.test(t));
+test('Bob: the generated dual WAN build has no SD-WAN zone, NAT or destination "all" findings', () => {
+  assert.deepStrictEqual(sdwanTitles(BK.check(build(true).raw, 'all').findings), []);
+});
+test('Bob: without the sdwan block, virtual-wan-link still exists and is internet-facing; only the empty zone route is flagged', () => {
+  const raw = build(true).raw.replace(/config system sdwan\n[\s\S]*?\nend\n/, '');
+  assert.ok(!/config system sdwan\n/.test(raw));
+  const t = sdwanTitles(BK.check(raw, 'all').findings);
+  assert.strictEqual(t.length, 1, t.join('; ')); assert.ok(/Route 101 uses SD-WAN zone "virtual-wan-link" that has no members/.test(t[0]));
+});
+test('Lab: the kept sdwan block (pasted lines or a backup file) gives Bob the zone members', () => {
+  const inner = build(true).raw.match(/config system sdwan\n([\s\S]*?)\nend\n/)[1].split('\n'), kept = LS.block(inner);
+  assert.ok(/^config system sdwan\n    set status enable\n    config members\n        edit 1\n            set interface "port1"/.test(kept), kept);
+  assert.strictEqual(LS.extract('#config-version=x\n' + kept + '\nconfig system zone\nend\n'), kept);
+  assert.strictEqual(LS.extract('config system zone\nend\n'), undefined);
+  const without = build(true).raw.replace(/config system sdwan\n[\s\S]*?\nend\n/, '');
+  assert.deepStrictEqual(sdwanTitles(BK.check(without + '\n' + kept, 'all').findings), []);
+});
+test('hostname comes from the client name, and is left alone when there is no usable name', () => {
+  const b = build(false);
+  assert.ok(/config system global\n    set hostname "[A-Za-z0-9-]{1,31}-FGT"\nend/.test(b.raw));
+  assert.ok(!BK.check(b.raw, 'all').findings.some(x => /^Hostname is/.test(x.title)));
+  assert.ok(!/set hostname/.test(F.toFortiOSRaw(b.r, Object.assign({}, b.p, { name: '' }), 'port5')));
+});
+test('Bob: a loopback address object is not reported as unused', () => {
+  const cfg = ['config system interface', 'edit "lo_x"', 'set type loopback', 'set ip 10.9.0.1 255.255.255.255', 'next', 'end', 'config firewall address', 'edit "SP_Loopback"', 'set subnet 10.9.0.1 255.255.255.255', 'next', 'edit "SP_Spare"', 'set subnet 10.9.9.0 255.255.255.0', 'next', 'end'].join('\n');
+  const u = BK.check(cfg, 'objects').findings.find(x => /not used/.test(x.title));
+  assert.ok(u && u.why.includes('SP_Spare') && !u.why.includes('SP_Loopback'), u && u.why);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

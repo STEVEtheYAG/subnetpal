@@ -251,6 +251,8 @@
     'config system admin', '    edit "admin"', `        set trusthost1 ${mg.network} ${mg.netmask}`, '    next', 'end',
     '# Login lock-out: 3 wrong passwords lock that address out for 5 minutes. The admin HTTPS port is left at 443 (moving it to e.g. 8443 is optional; change it in System > Settings if the client wants it).',
     'config system global', '    set admin-lockout-threshold 3', '    set admin-lockout-duration 300', 'end'];
+  // FortiOS hostname from the client name: letters, digits and hyphens, 35 characters at most. Blank when the name has none.
+  const hostName = project => { const s = String(project && project.name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 31).replace(/-+$/, ''); return s ? s + '-FGT' : ''; };
   // Optional per-network DNS: dns = { server, domain }. Empty = "Same as System DNS". Only a plain IPv4 address is accepted.
   const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
   const okIp = s => { const m = IPV4.exec(String(s || '').trim()); return !!m && m.slice(1).every(x => Number(x) <= 255); };
@@ -291,6 +293,8 @@
     L.push('# VLAN sub-interfaces use the placeholder as their parent port. Non-VLAN networks use it as the interface name itself.');
     L.push(wans.length > 1 ? `# Internet policies use the SD-WAN zone "${Routes.SDWAN_ZONE}"; the VPN uses "${wans[0]}".` : `# Internet policies and the VPN use "${wans[0]}". Change it if your internet port differs.`);
     L.push('');
+    const host = hostName(project);
+    if (host) L.push('# Hostname: names this firewall in logs and alerts. Change it if the client already has a naming scheme.', 'config system global', `    set hostname ${q(host)}`, 'end', '');
     L.push('config system interface');
     const wanHeld = held(project, 'WAN');
     if (!wanHeld) wans.forEach((w, i) => { if (names.indexOf(w) < 0) L.push(...wanLines(project, w, i + 1)); });
