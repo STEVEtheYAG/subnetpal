@@ -77,4 +77,17 @@ t('v97: Delete empty jobs only lists untouched blank jobs', () => {
   assert.ok(/id="homeClean"/.test(fs.readFileSync(__dirname + '/index.html', 'utf8')));
 });
 
+// v97: KPI chips and filter pills (pure parts)
+(function () {
+  const assert = require('assert'), Home = require('./home.js'), Policy = require('./policy.js');
+  const k = Home.kpis({ a: { id: 'a', status: 'done', brief: { open: [1] } }, b: { id: 'b', brief: { open: [1, 2] } }, c: { id: 'c' } });
+  assert.deepStrictEqual(k, { jobs: 3, current: 2, done: 1, open: 2 });
+  assert.deepStrictEqual(Home.kpis({}), { jobs: 0, current: 0, done: 0, open: 0 });
+  const n = Policy.filterCounts([{ action: 'accept', dst: 'internet' }, { action: 'accept', dst: 'x' }, { action: 'deny', dst: 'internal' }]);
+  assert.deepStrictEqual(n, { all: 3, allow: 2, deny: 1, internet: 1 });
+  assert.strictEqual(Policy.filterKind({ action: 'deny' }), 'deny');
+  const css = require('fs').readFileSync(__dirname + '/style.css', 'utf8');
+  assert.ok(css.includes('.kchip') && css.includes('.pill.on') && css.includes('data-f="missing"'));
+  console.log('v97 chips and pills ok');
+})();
 console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

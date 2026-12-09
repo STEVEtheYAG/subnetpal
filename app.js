@@ -216,8 +216,10 @@
     const sm = r.summary, L = Brief.ST_LABEL, I = Brief.ST_ICON;
     const row = i => `<li class="cl cl-${i.status}"><span class="clst" aria-hidden="true">${I[i.status]}</span> <b>${esc(i.label)}</b> <span class="clword">${esc(L[i.status])}${i.conflict ? ' (conflict)' : ''}</span>${i.quote ? ` <i class="clq">"${esc(i.quote)}"</i>` : ''}${i.reason && i.status !== 'confirmed' ? ` <span class="hint">${esc(i.reason)}</span>` : ''}</li>`;
     const order = ['missing', 'confirm', 'confirmed', 'na'];
-    return `<div class="checklist"><h4>Is the brief ready to build from?</h4><p class="hint">${sm.confirmed} confirmed, ${sm.confirm} to confirm${sm.conflict ? ` (${sm.conflict} in conflict)` : ''}, ${sm.missing} missing, ${sm.na} not applicable. Only what this job needs is asked for. ` +
-      (sm.outstanding ? 'You can continue anyway: unanswered items become client questions and nothing is guessed.' : 'Nothing outstanding.') + `</p><ul class="cllist">${order.map(st => r.checklist.filter(i => i.status === st).map(row).join('')).join('')}</ul></div>`;
+    const cnt = { all: r.checklist.length, confirmed: sm.confirmed, confirm: sm.confirm, missing: sm.missing, na: sm.na };
+    const pill = (f, l) => `<button type="button" class="pill${f === 'all' ? ' on' : ''}" data-clf="${f}" aria-pressed="${f === 'all'}">${l} <span class="pn">${cnt[f]}</span></button>`;
+    return `<div class="checklist" data-f="all"><h4>Is the brief ready to build from?</h4><p class="hint">${sm.confirmed} confirmed, ${sm.confirm} to confirm${sm.conflict ? ` (${sm.conflict} in conflict)` : ''}, ${sm.missing} missing, ${sm.na} not applicable. Only what this job needs is asked for. ` +
+      (sm.outstanding ? 'You can continue anyway: unanswered items become client questions and nothing is guessed.' : 'Nothing outstanding.') + `</p><div class="pills" role="group" aria-label="Filter checklist">${pill('all', 'All')}${pill('missing', 'Missing')}${pill('confirm', 'To confirm')}${pill('confirmed', 'Confirmed')}${pill('na', 'Not applicable')}</div><ul class="cllist">${order.map(st => r.checklist.filter(i => i.status === st).map(row).join('')).join('')}</ul></div>`;
   }
   // Read the review rows (data-bf / data-cf), apply ticked ones, keep the rest as open client questions. Returns { done, open } or { bad }.
   function applyReview(c, res, attr, box) {
@@ -245,6 +247,9 @@
     $('#homeCurN').textContent = g.current.length; $('#homeDoneN').textContent = g.done.length;
     const blank = Home.allBlank(store.clients);   // fresh install: only the untouched placeholder job
     const nb = Home.blankIds(store.clients).length; $('#homeClean').hidden = blank || !nb; $('#homeClean').textContent = `Delete empty jobs (${nb})`;
+    const k = Home.kpis(store.clients), kc = (n, l, cls) => `<span class="kchip ${cls || ''}"><b>${n}</b> ${l}</span>`;
+    $('#homeKpis').innerHTML = kc(k.jobs, 'jobs') + kc(k.current, 'current') + kc(k.done, 'completed') + kc(k.open, 'open questions', k.open ? 'warn' : '');
+    $('#homeKpis').hidden = blank;
     $('#homeWelcome').hidden = !blank; $('#homeJobsHead').hidden = blank; $$('#home [data-jobs]').forEach(x => { x.hidden = blank; });
   }
   // Sample brief: a made-up client at Small, Medium or Large size (sample.js). Shown as a printable contract; Use this brief fills Prepare.
@@ -1215,13 +1220,22 @@
     return i < 0 ? null : { top: Fmt.ifaceNames(al, ph, project())[i], sub: name, note: al[i].cidr };
   }
   // A stack of slender planks, one per row, joined by small down arrows. The numbers sit in a fixed left gutter: dragging moves the policy, not the number. Implicit deny is the last plank.
+  let polFilter = 'all';
+  function renderPolFilter(list) {
+    const n = Policy.filterCounts(list), box = $('#polfilter');
+    if (!box) return;
+    if (polFilter !== 'all' && !n[polFilter]) polFilter = 'all';
+    box.hidden = list.length < 2;
+    box.innerHTML = [['all', 'All'], ['allow', 'Allow'], ['deny', 'Deny'], ['internet', 'To internet']].map(([f, l]) => `<button type="button" class="pill${polFilter === f ? ' on' : ''}" data-pf2="${f}" aria-pressed="${polFilter === f}"${f !== 'all' && !n[f] ? ' disabled' : ''}>${l} <span class="pn">${n[f]}</span></button>`).join('');
+  }
   function renderSnake() {
     const box = $('#snake'); if (!box || !result || !result.ok) return;
     const list = Policy.effective(project(), result.allocations), nets = Policy.policyNets(result.allocations), total = list.length + 1;
     const final = '<div class="ncard ptile deny final"><div class="plk"><span class="swatch" style="background:var(--bad)"></span><b class="ptitle">Implicit deny</b><span class="pflow">everything not matched above is blocked (SP_Final_deny)</span><span class="ntype pdeny">DENY</span></div></div>';
+    box.dataset.f = polFilter;
     box.innerHTML = list.map((p, i) => polTile(p, i, nets)).concat([final]).map((t, k) => {
       const sc = (1 - 0.18 * k / Math.max(1, total - 1)).toFixed(3);   // planks taper from 100% (rule 1) to 82% (Implicit deny), with the right edge straight and the left edge stepping in
-      return `<div class="slot"><span class="snum">${k < total - 1 ? k + 1 : '\u2022'}</span><div class="snk" data-k="${k}" style="--s:${sc}">${t}</div></div>` + (k < total - 1 ? '<div class="sarrow" aria-hidden="true"><span>\u2193</span></div>' : '');
+      return `<div class="slot" data-pk="${k < total - 1 ? Policy.filterKind(list[k]) + (list[k].dst === 'internet' ? ' internet' : '') : 'final'}"><span class="snum">${k < total - 1 ? k + 1 : '\u2022'}</span><div class="snk" data-k="${k}" style="--s:${sc}">${t}</div></div>` + (k < total - 1 ? '<div class="sarrow" aria-hidden="true"><span>\u2193</span></div>' : '');
     }).join('');
   }
   // Which networks, ports and subnets a policy touches (from and to), shown on the plank itself.
@@ -1355,6 +1369,7 @@
     $('#cardlist').innerHTML = cardListHtml(lib, !!(c.pol && c.pol.edited));
     $('#pollist').innerHTML = (c.pol && c.pol.edited ? '' : '<p class="hint">These are the default rules for this plan and follow it when the plan changes. Editing anything below keeps your own list.</p>') +
       '<p class="hint">Rule 1 is checked first, then each plank down the stack. Drag the dots to reorder. Traffic takes the first rule that matches, and the last tile catches everything else. Tap a policy to see and edit it.</p><div class="snake" id="snake"></div>';
+    renderPolFilter(list);
     renderSnake();
     renderPolicyCli();
     if (polDraft && $('#carddlg').dataset.kind === 'pol' && $('#carddlg').open) renderPolPop();
@@ -1370,6 +1385,11 @@
     if (path === 'dst' && v !== 'internet') p.nat = false;                       // NAT only towards the internet
   }
   function bindPolicies() {
+    $('#polfilter').addEventListener('click', e => { const b = e.target.closest('[data-pf2]'); if (!b) return; polFilter = b.dataset.pf2; renderPolicies(); });
+    $('#briefFound').addEventListener('click', e => {
+      const b = e.target.closest('[data-clf]'); if (!b) return; const w = b.closest('.checklist'); w.dataset.f = b.dataset.clf;
+      w.querySelectorAll('[data-clf]').forEach(x => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+    });
     const box = $('#pollist'), pop = $('#cardbody');
     // Every edit is tidied: duplicates fold into the first matching policy, an allow hidden under a block moves above it (Bob's Harbourline review).
     const edit = fn => { const list = materialize(); fn(list); const t = Policy.tidy(cur().pol.list, result.allocations); cur().pol.list = t.list; touch(); return t; };
@@ -1446,7 +1466,7 @@
     const scrollParent = el => { for (let n = el.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight) return n; } return null; };
     const clearDrag = () => { if (!drag) return; clearInterval(drag.timer); drag.snks.forEach(x => { x.style.transform = ''; x.classList.remove('dragging', 'shifted'); }); box.classList.remove('dragmode'); drag = null; };
     box.addEventListener('pointerdown', e => {
-      const h = e.target.closest('[data-phandle]'); if (!h || (e.pointerType === 'mouse' && e.button !== 0) || drag) return;
+      const h = e.target.closest('[data-phandle]'); if (!h || polFilter !== 'all' || (e.pointerType === 'mouse' && e.button !== 0) || drag) return;
       const tile = h.closest('[data-pol]'), snks = Array.from(box.querySelectorAll('.snk'));
       drag = { i: Number(tile.dataset.pol), id: e.pointerId, snks, x0: e.clientX, y0: e.clientY, on: false, to: Number(tile.dataset.pol), last: e };
       drag.snk = snks[drag.i]; drag.n = snks.length - 1;           // the last plank is Implicit deny: it never moves or takes a slot

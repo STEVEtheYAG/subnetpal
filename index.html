@@ -76,6 +76,7 @@
       <li><b>Export.</b> Copy the CLI, try it in the Lab, and hand over the report.</li>
     </ol>
   </section>
+  <div class="kchips" id="homeKpis" aria-label="Jobs at a glance" hidden></div>
   <div class="homehead" id="homeJobsHead"><h2>Jobs</h2><span class="homeacts"><button id="homeClean" class="btn" type="button" hidden>Delete empty jobs</button><button id="homeSample" class="btn" type="button">Generate a sample brief</button><button id="homeNew" class="btn primary" type="button">+ New job</button></span></div>
   <section class="homegrp" data-jobs><h3>Current jobs <span class="badge" id="homeCurN">0</span></h3><div id="homeCur" class="joblist"></div></section>
   <section class="homegrp" data-jobs><h3>Past completed jobs <span class="badge" id="homeDoneN">0</span></h3><div id="homeDone" class="joblist"></div></section>
@@ -335,6 +336,7 @@
           <p class="hint exp">Cards that fit this plan. Baseline rules are always on. Tick a recommended or optional card to add its rules, untick to remove them.</p>
           <div id="cardlist"></div>
         </details>
+        <div class="pills" id="polfilter" role="group" aria-label="Filter policies" hidden></div>
         <div id="pollist"></div>
         <p id="polnote" class="hint warnbox"></p>
         <details class="more2" id="polclibox"><summary>Policy CLI</summary>
@@ -428,7 +430,7 @@
         <p class="sectionsum" id="sum-lab">FortiOS 8.0.2 practice mock · test a build before the real FortiGate</p>
         <p class="hint exp">A practice copy of the FortiGate GUI, offline. Use <b>Send to Lab</b> next to any FortiOS CLI to type it into the mock's CLI console, then check the result in the GUI. The mock saves its own config in this browser; reset it with <span class="mono">execute factoryreset</span> in its console.</p>
         <div class="btnrow labbar"><button type="button" class="btn sm" id="labcli">Open CLI console</button><button type="button" class="btn sm" id="labforti">Send full build</button><a class="btn sm" href="lab/index.html" target="subnetpal-lab">Open in its own window</a></div>
-        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=98"></iframe>
+        <iframe id="labframe" class="labframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI" data-src="lab/index.html?v=99"></iframe>
       </div>
     </section>
   </main>
@@ -438,7 +440,7 @@
 <div id="labsplit" class="labsplit" aria-label="FortiGate Playground (split view)">
   <button id="labclose" class="labclose" type="button" aria-label="Close FortiGate Playground" title="Close the Playground">✕</button>
   <div id="labdiv" class="labdiv" role="separator" aria-orientation="vertical" aria-label="Resize the Lab (drag, or arrow keys)" tabindex="0"></div>
-  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=98"></iframe>
+  <iframe id="labsplitframe" class="labsplitframe" allow="clipboard-write" title="FortiOS 8.0.2 mock GUI (split view)" data-src="lab/index.html?v=99"></iframe>
 </div>
 
 <dialog id="carddlg" class="dlg" aria-labelledby="cardtitle">

@@ -239,5 +239,12 @@
     return { pols, skipped };
   }
 
-  return { NOTE, SERVICES, CUSTOM_SERVICES, OUT_UTM, utmOf, WEB_CATS, APP_CATS, mkPolicy, policyName, defaults, effective, cardCtx, cardView, setCardInList, setWebPreset, setWebGroup, policyNets, parse, apply, tidy, resolve, blankProfile, aliasTable, mentions, serviceOf };
+  // Filter pills on the Policies tab: which group a policy sits in, and the counts per pill.
+  const filterKind = p => (p.action === 'deny' ? 'deny' : 'allow');
+  function filterCounts(list) {
+    const n = { all: (list || []).length, allow: 0, deny: 0, internet: 0 };
+    (list || []).forEach(p => { n[filterKind(p)]++; if (p.dst === 'internet') n.internet++; });
+    return n;
+  }
+  return { filterKind, filterCounts, NOTE, SERVICES, CUSTOM_SERVICES, OUT_UTM, utmOf, WEB_CATS, APP_CATS, mkPolicy, policyName, defaults, effective, cardCtx, cardView, setCardInList, setWebPreset, setWebGroup, policyNets, parse, apply, tidy, resolve, blankProfile, aliasTable, mentions, serviceOf };
 }));
