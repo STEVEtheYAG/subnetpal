@@ -620,6 +620,14 @@
       ['Policies', ok ? nPol : '-', 'then deny all', ''],
       ['Remote staff', vp && vp.ok ? vp.staff : '-', vp && vp.ok ? 'on the VPN' : 'not planned', ''],
     ];
+    // The Lab's bottom bar reads this (lab/planbar.js).
+    try {
+      localStorage.setItem('fpal.lab.plan', JSON.stringify(!ok ? { ok: false } : {
+        ok: true, name: c.name || 'New client', site: c.site || '', block: result.parent.cidr, policies: nPol, remote: vp && vp.ok ? vp.staff : 0,
+        added: result.allocations.filter(a => doneState(doneKeyNet(a.name)) === 'added').length,
+        networks: result.allocations.map(a => ({ name: a.name, type: typeOf(a), cidr: a.cidr })),
+      }));
+    } catch (e) { /* storage blocked: the bar just says there is no plan */ }
     $('#kpis').innerHTML = tiles.map(t => `<div class="kpi ${t[3]}"><span class="kl">${esc(t[0])}</span><b class="kv">${esc(String(t[1]))}</b><span class="ks">${esc(t[2])}</span></div>`).join('');
   }
   function themeNow() { return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light'; }
@@ -667,7 +675,7 @@
   function bindDone() {
     document.addEventListener('input', e => {
       const t = e.target; if (!t.classList || !t.classList.contains('donechk')) return;
-      const k = t.dataset.done; setDone(k, t.checked);
+      const k = t.dataset.done; setDone(k, t.checked); if (result) renderSummaries();
       Array.from(document.querySelectorAll('.donechk')).forEach(b => { if (b.dataset.done === k) { b.checked = t.checked; const l = b.closest('.donelab'); if (l) { const st = doneState(k); l.className = 'donelab st-' + st; l.title = Status.HINT[st]; l.querySelector('span').textContent = Status.LABEL[st]; } const c = b.closest('.ncard'); if (c) { c.classList.toggle('done', t.checked); c.classList.remove('stale'); } } });
     });
   }

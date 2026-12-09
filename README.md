@@ -72,6 +72,10 @@ Independent audit report: see the project files (`audit/subnetpal-audit-2026-12-
 - **Assumptions.** Checklist facts are keyword rules on sentences (not AI): an item is only as good as the wording of the brief, and a sentence that merely mentions a topic counts as stating it. The extractor's own limits remain (e.g. "Servers on-site." alone is not read as on-site servers, so it shows as a question). Checklist code is `brief.js` (pure, no DOM); the job record is built by `Brief.record`.
 - **Tests.** `stage3.test.js` (20): complete, incomplete, contradictory, hedged, not-applicable, single and dual WAN, DHCP and static, no servers/VPN, save and reopen with outstanding questions, resolving without duplicates, notes headings. `e2e/checklist.e2e.js` (6, screenshots with `SHOTS=dir`). Both are in CI.
 
+## Lab bottom bar shows your plan (cache v101)
+
+The Lab's bottom bar shows the current job (networks, policies, remote staff, how many are ticked as added), with **Plan summary** and **Send build**. The made-up practice labs (Marlow, Halcyon) are behind **Practice labs**; **← My plan** goes back. The app saves the summary in `localStorage` (`fpal.lab.plan`) and `lab/planbar.js` reads it.
+
 ## Install as a PC app (Windows, Edge or Chrome)
 
 1. Open the live site in **Edge** or **Chrome** and wait for the green **Offline ready** pill.
