@@ -188,5 +188,28 @@ test('the button, the Settled flow and the CLI/review warnings are wired', () =>
   assert.ok(/id="prepbrief"/.test(html) && /<script src="brief\.js">/.test(html));
   assert.ok(/stage3\.test\.js/.test(fs.readFileSync(__dirname + '/.github/workflows/' + fs.readdirSync(__dirname + '/.github/workflows')[0], 'utf8')));
 });
+console.log('Stage 3: remote staff count carries into the job');
+const rem = t => { const r = B.scan(t), f = k => r.fields.find(x => x.key === k); return { on: f('remote'), n: f('remoteCount') }; };
+const created = t => { const c = I.newClient('x'); K.apply(c, B.scan(t).fields.filter(f => f.checked)); return c.intake.remote; };
+test('every way of saying how many are on the VPN turns remote access on with that number', () => {
+  ['11 users on FortiClient. Split tunnel: only the Servers VLAN goes through the tunnel.', '11 VPN users need the file server.', '11 FortiClient users.', '11 staff need VPN access.',
+    '11 people connect from home.', 'Remote users: 11.', 'We need VPN for 11 staff.', '11 remote staff.', 'Eleven staff work from home.'].forEach(line => {
+    const t = 'Corner Cafe, 40 staff. ' + line, x = rem(t);
+    assert.deepStrictEqual([x.n && x.n.value, x.n && x.n.status, x.on && x.on.value, x.on && x.on.status], [11, 'stated', true, 'stated'], line);
+    const r = created(t); assert.deepStrictEqual([r.on, String(r.count)], [true, '11'], line);
+  });
+});
+test('every sample brief, any size, keeps its remote staff number', () => {
+  const S = require('./sample.js');
+  ['small', 'medium', 'large'].forEach(size => { for (let i = 0; i < 40; i++) { const b = S.generate(size), r = created(b.text); assert.deepStrictEqual([r.on, Number(r.count)], [true, b.remote], b.name); } });
+});
+test('no number is invented: headcount, site-to-site, hedged and contradicted wording', () => {
+  ['25 staff and we need a VPN.', 'Site-to-site VPN for 12 users at the branch.', '12 staff use the site-to-site VPN.'].forEach(t => assert.strictEqual(rem(t).n, undefined, t));
+  assert.strictEqual(rem('11 users may connect over the VPN later.').n.status, 'inferred');
+  assert.strictEqual(rem('No VPN. 11 users on FortiClient.').n.status, 'conflict');
+});
+test('the "remote access is off" panel can really be hidden', () => {
+  assert.ok(/\.remoteoff\[hidden\]\s*\{\s*display:\s*none/.test(fs.readFileSync(__dirname + '/style.css', 'utf8')));
+});
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 process.exit(failed ? 1 : 0);

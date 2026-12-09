@@ -603,7 +603,7 @@
     const nPol = ok ? Policy.effective(project(), result.allocations).length : 0;
     $('#sum-policies').textContent = ok ? `${nPol} policies, then deny everything else · ${c.pol && c.pol.edited ? 'edited' : 'defaults that follow the plan'}` : 'Waiting for a valid plan';
     const vp = Remote.plan(result, project());
-    $('#sum-remote').textContent = !vp ? 'Not planned. Tick Remote staff in the intake.' : vp.ok ? `${vp.staff} remote staff · VPN pool ${vp.cidr} · reaches ${vp.reach.length} network${vp.reach.length === 1 ? '' : 's'}` : 'No space for the VPN pool';
+    $('#sum-remote').textContent = !vp ? 'Not planned. Tick Remote staff in the intake.' : vp.ok ? `${vp.staff ? vp.staff + ' remote staff' : 'Remote staff number not set'} · VPN pool ${vp.cidr} · reaches ${vp.reach.length} network${vp.reach.length === 1 ? '' : 's'}` : 'No space for the VPN pool';
     $('#sum-export').textContent = 'Client report · FortiOS CLI · CSV · text';
     const pr = prep(), nShapes = pr.board && Array.isArray(pr.board.items) ? pr.board.items.length : 0;
     const fd = Prep.readNotes(pr.text), nn = fd.networks.length, nf = fd.flows.length;
@@ -618,7 +618,7 @@
       ['Networks', ok ? n : '-', ok ? 'in the plan' : 'waiting', 'hero'],
       ['Addresses', ok ? Theme.compact(addr) : '-', 'allocated', ''],
       ['Policies', ok ? nPol : '-', 'then deny all', ''],
-      ['Remote staff', vp && vp.ok ? vp.staff : '-', vp && vp.ok ? 'on the VPN' : 'not planned', ''],
+      ['Remote staff', vp && vp.ok && vp.staff ? vp.staff : '-', vp && vp.ok ? (vp.staff ? 'on the VPN' : 'number not set') : 'not planned', ''],
     ];
     // The Lab's bottom bar reads this (lab/planbar.js).
     try {

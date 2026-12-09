@@ -1401,8 +1401,8 @@ test('PWA: every script and stylesheet the page loads is precached by the servic
   const files = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]).concat([...html.matchAll(/<link[^>]+href="([^"#]+\.(?:css|json))"/g)].map(m => m[1]));
   assert.ok(files.length >= 14);
   files.forEach(f => { assert.ok(fs.existsSync(path.join(__dirname, f)), f + ' is missing'); assert.ok(sw.includes(`'./${f}'`), f + ' is not in the service worker ASSETS'); });
-  assert.ok(/const CACHE = 'subnetpal-v104'/.test(sw));
-  assert.ok(/const CACHE = 'subnetpal-v104'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v105'/.test(sw));
+  assert.ok(/const CACHE = 'subnetpal-v105'/.test(sw));
 });
 test('printing: staff-to-printers uses the custom SP_PRINT service, defined once in the FortiOS CLI', () => {
   const { r, p } = fullClient(); const f = F.toFortiOSRaw(r, p, 'port5');
@@ -1454,8 +1454,8 @@ test('theme: compact KPI numbers and the five colour themes', () => {
 });
 test('theme: sw.js precaches theme.js and the stylesheet keeps the layout guards and print-light rule', () => {
   const fs = require('fs'), sw = fs.readFileSync(__dirname + '/sw.js', 'utf8'), css = fs.readFileSync(__dirname + '/style.css', 'utf8');
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v104/.test(sw));
-  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v104/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v105/.test(sw));
+  assert.ok(sw.includes("'./theme.js'")); assert.ok(/subnetpal-v105/.test(sw));
   assert.ok(css.includes('.results { padding') && css.includes('min-width: 0') && css.includes('minmax(0, 1fr)'));
   assert.ok(/@media screen \{\s*:root\[data-theme="dark"\]/.test(css), 'dark tokens must be screen-only so print stays light');
   for (const p of ['teal', 'blugrn', 'burg', 'peach']) assert.ok(css.includes(`:root[data-theme="light"][data-palette="${p}"]`) && css.includes(`:root[data-theme="dark"][data-palette="${p}"]`), 'both modes for ' + p);
@@ -2037,7 +2037,7 @@ test('install: manifest is installable (id, start_url, standalone, 192 + 512 ico
     const f = k => r.fields.find(x => x.key === k) || {};
     assert.deepStrictEqual(n.networks.map(v => [v.vlan, v.name, v.size]), [['10', 'Staff', 45], ['30', 'Printers', 10], ['70', 'IoT', 35]]);
     assert.strictEqual(n.flows.length, 2, JSON.stringify(n.flows));
-    assert.deepStrictEqual([f('staff').value, f('staff').status, f('printers').status, f('printersCount').value, f('iotCount').value, f('remoteCount').value], [46, 'stated', 'stated', 6, undefined, undefined], JSON.stringify(r.fields));
+    assert.deepStrictEqual([f('staff').value, f('staff').status, f('printers').status, f('printersCount').value, f('iotCount').value, f('remoteCount').value], [46, 'stated', 'stated', 6, undefined, 15], JSON.stringify(r.fields));
     assert.strictEqual(n.remote, 15);
     assert.strictEqual(f('name').value, 'Riverbend College');
   });
