@@ -266,9 +266,19 @@
     addClient(c);
     c.details = Prep.normDetails(b.details);
     prep().text = b.text.slice(0, 40000);
-    Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
+    // Fill Client info like Create from a brief: scanned answers (no conflicts), then the notes' networks, ports, WAN port and remote users.
+    const res = Brief.scan(b.text);
+    if (res && res.ok) Contract.apply(c, res.fields.filter(f => f.status !== 'conflict').map(f => ({ key: f.key, value: f.value })));
+    c.name = b.name; c.site = b.site;
+    const found = Prep.readNotes(b.text);
+    found.networks.forEach(n => { sendNet(n); });
+    const it = c.intake;
+    it.counts.staff = String(b.staff);
+    it.remote = Object.assign({ reach: null }, it.remote, { on: b.remote > 0, count: String(b.remote) });
+    c.portMode = 'existing'; c.portCount = b.size === 'small' ? 8 : b.size === 'medium' ? 16 : 24; c.portPrefix = 'port'; c.wanPort = found.wanPort || 'port1';
+    Intake.applyIntake(c); touch(); renderIntake(); renderClientSel(); recalc();
     showHome(false); setSideCollapsed(true, true); setOpen('prepare', true);
-    toast('Sample job created. Check the notes, then use Send to build.', 3500);
+    toast('Sample job created. Client info and the plan are filled in. Check Prepare, then Policies.', 3500);
   }
   function bindHome() {
     $('#welcomeSample').addEventListener('click', showSample);
