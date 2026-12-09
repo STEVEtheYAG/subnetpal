@@ -244,13 +244,15 @@
     return [`    edit ${q(name)}`, '        set vdom "root"', ...(w.mode === 'static' ? ['        set mode static', `        set ip ${w.ip} ${w.mask}`] : ['        set mode dhcp']),
       '        set allowaccess ping', '        set role wan', `        set alias ${q(n === 1 ? 'WAN' : 'WAN' + n)}`, `        set description ${q('Internet (ISP ' + n + ')')}`, '    next'];
   };
+  // Needs no Management network and locks nobody out for good, so every build gets it.
+  const lockoutLines = ['# Login lock-out: 3 wrong passwords lock that address out for 5 minutes. The admin HTTPS port is left at 443 (moving it to e.g. 8443 is optional; change it in System > Settings if the client wants it).',
+    'config system global', '    set admin-lockout-threshold 3', '    set admin-lockout-duration 300', 'end'];
   // Admin hardening: the admin account may only log in from the Management network. MFA needs a FortiToken, so it is a checklist step, not CLI.
   const adminLines = mg => ['', `# ADMIN HARDENING: admin may only log in from ${mg.name} (${mg.cidr}). !! LOCK-OUT RISK: if you are managing from any other address (another VLAN, the VM host network, port1), your next login is refused. Before pasting, connect a PC to ${mg.name} or add your own address as trusthost2. Assumes the account is called "admin" (check: show system admin).`,
     '# MFA: give the admin account a FortiToken (System > Administrators > admin > Two-factor authentication). Not scripted: it needs a token serial number.',
     '# Backup admin: create a second super_admin with its own strong password, MFA and the same trusted host, test it, then rename or retire the default "admin" (FortiOS cannot rename an account in place: create the new one, then delete "admin"). Not scripted: it needs a password.',
     'config system admin', '    edit "admin"', `        set trusthost1 ${mg.network} ${mg.netmask}`, '    next', 'end',
-    '# Login lock-out: 3 wrong passwords lock that address out for 5 minutes. The admin HTTPS port is left at 443 (moving it to e.g. 8443 is optional; change it in System > Settings if the client wants it).',
-    'config system global', '    set admin-lockout-threshold 3', '    set admin-lockout-duration 300', 'end'];
+    ...lockoutLines];
   // FortiOS hostname from the client name: letters, digits and hyphens, 35 characters at most. Blank when the name has none.
   const hostName = project => { const s = String(project && project.name || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 31).replace(/-+$/, ''); return s ? s + '-FGT' : ''; };
   // Optional per-network DNS: dns = { server, domain }. Empty = "Same as System DNS". Only a plain IPv4 address is accepted.
@@ -434,7 +436,7 @@
       }
     }
     const mg = allocs.find(a => Access.kindOf(a) === 'mgmt');
-    if (mg) L.push(...adminLines(mg));
+    L.push(...(mg ? adminLines(mg) : ['', ...lockoutLines]));
     L.push('', '# ' + FORTI_NOTE);
     return L.join('\n') + '\n';
   }
@@ -553,7 +555,7 @@
       reach.forEach((a, k) => L.push('    edit ' + (VPNPOL_ID0 + 1 + k), `        set name ${q(('RemoteStaff-to-' + fname(a.name)).slice(0, 35))}`, '        set srcintf "SP_VPN"', `        set dstintf ${q(names[idx(a)])}`,
         '        set action accept', '        set srcaddr "SP_VPN_POOL"', '        set groups "RemoteStaff"', `        set dstaddr ${q(objOf(a))}`, '        set schedule "always"', '        set service "SMB" "HTTPS" "RDP"', '        set nat disable', '        set logtraffic all',
         `        set comments ${q('SubnetPal remote access')}`, '    next'));
-      L.push('end');
+      L.push('    # These must sit above the main snippet\'s final deny, or remote staff are blocked.', ...reach.map((a, k) => `    move ${VPNPOL_ID0 + 1 + k} before ${POL_ID0}`), 'end');
     }
     L.push('', '# ' + FORTI_NOTE);
     return L.join('\n') + '\n';
