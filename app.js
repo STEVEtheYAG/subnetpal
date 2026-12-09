@@ -1612,13 +1612,13 @@
     });
     $$('.rtabs button').forEach(b => { const on = b.dataset.tab === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     renderSection(name);
-    renderSteps();
+    renderStepStrip();
     if (result) renderWarn();
     if (scroll) jump();
   }
   // Step strip (Brief > Prepare > Plan > Policies > Export): ticks are saved with the job (c.seen), set when the user visits a step.
   function markSeen(name) { const c = cur(); if (!c || !Home.STEPS.some(s => s.id === name)) return; c.seen = c.seen || {}; if (!c.seen[name]) { c.seen[name] = 1; save(); } }
-  function renderSteps() {
+  function renderStepStrip() {
     const c = cur(), box = $('#steps'); if (!c || !box) return;
     box.innerHTML = '<ol>' + Home.STEPS.map((s, i) => { const d = Home.stepDone(c, s.id), on = s.id === openSec; return `<li><button type="button" data-step="${s.id}" class="${on ? 'on ' : ''}${d ? 'done' : ''}"${on ? ' aria-current="step"' : ''}><span class="n" aria-hidden="true">${d ? '\u2713' : i + 1}</span>${s.label}<span class="sr">${d ? ' (done)' : ''}</span></button></li>`; }).join('') + '</ol>';
   }
@@ -1700,7 +1700,7 @@
     $('#i-parent').placeholder = cur().parentAuto === false ? 'auto' : `auto (${cur().parent || 'none free'})`;
     renderV6Msg(); renderWarn(); renderSummaries();
     if (openSec) renderSection(openSec);
-    renderSteps();
+    renderStepStrip();
     save();
   }
 
