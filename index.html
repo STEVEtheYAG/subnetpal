@@ -48,7 +48,7 @@
 <div class="brand" aria-label="Firewall-PAL"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 9.5h18M3 14.5h18M9 5v4.5M15 9.5v5M9 14.5V19"/></svg><span>Firewall-PAL</span></div>
 <main id="brief" class="home brief" aria-label="New job: brief" hidden>
   <div class="homehead"><h2>New job</h2><button id="briefBlank" class="btn" type="button">Start without a brief</button></div>
-  <p class="hint"><b>Stays on this device.</b> The brief is read here in the browser only. It is not uploaded and not saved, and it is cleared when you leave this screen. Only items you leave unticked are kept with the job, as client questions with the short sentence each came from. Paste text or choose a .pdf, .docx or .txt file.</p>
+  <p class="hint"><b>Stays on this device.</b> The brief is read here in the browser only. It is not uploaded and not saved. This screen is cleared when you leave it, and a created job can show the brief until you reload. Only items you leave unticked are kept with the job, as client questions with the short sentence each came from. Paste text or choose a .pdf, .docx or .txt file.</p>
   <div class="btnrow"><input type="file" id="briefFile" accept=".pdf,.docx,.txt,text/plain" aria-label="Choose a brief file"><button id="briefScan" class="btn primary" type="button">Scan brief</button></div>
   <textarea id="briefText" rows="8" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the brief or contract text here" aria-label="Brief text"></textarea>
   <p id="briefMsg" class="hint" role="status"></p>
@@ -111,7 +111,7 @@
 
       <details class="more contractbox" id="contractbox">
         <summary>Import from contract</summary>
-        <p class="hint"><b>Stays on this device.</b> The contract text is read here in the browser only: it is not saved, not uploaded and not sent anywhere, and it is cleared when you apply or cancel. Paste text or choose a .pdf, .docx or .txt file. Old .doc files: save as .docx or PDF first. Scanned PDFs (pictures of pages) have no text to read.</p>
+        <p class="hint"><b>Stays on this device.</b> The contract text is read here in the browser only: it is not saved, not uploaded and not sent anywhere, and the box is cleared when you apply or cancel. After you apply, the popout can show the contract until you reload. Paste text or choose a .pdf, .docx or .txt file. Old .doc files: save as .docx or PDF first. Scanned PDFs (pictures of pages) have no text to read.</p>
         <textarea id="contract-text" rows="6" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the contract text here"></textarea>
         <div class="btnrow">
           <label class="btn sm filebtn" for="contract-file">Choose PDF, Word or .txt</label>
@@ -447,6 +447,11 @@
   <div class="dlghead"><span class="swatch" id="cardsw"></span><b id="cardtitle"></b><span class="ntype" id="cardtype"></span><button type="button" class="btn sm" data-showexp aria-pressed="false">Show explanations</button><button type="button" class="btn sm" id="cardclose">Close</button></div>
   <div class="dlgbody" id="cardbody"></div>
 </dialog>
+<dialog id="briefdlg" class="dlg briefdlg" aria-labelledby="brieftitle">
+  <div class="dlghead"><b id="brieftitle"></b><button type="button" class="btn sm" id="briefswitch" hidden>Show text</button><a class="btn sm" id="briefopen" target="_blank" rel="noopener" hidden>Open in new tab</a><a class="btn sm" id="briefdown" hidden>Download</a><button type="button" class="btn sm" id="briefclose">Close</button></div>
+  <iframe id="briefframe" title="Client brief PDF" hidden></iframe>
+  <div class="dlgbody" id="briefbody"><div id="briefnote" class="hint"><p>The original file is not saved, so it is gone after a reload. These are the items kept with this job. Choose the file to view it again.</p><input type="file" id="briefattach" accept=".pdf,.docx,.txt,text/plain" aria-label="Choose the brief file to view"></div><pre id="briefpre"></pre></div>
+</dialog>
 <dialog id="clidlg" class="dlg" aria-labelledby="clititle"><div class="dlgin">
   <div class="clihead"><b id="clititle">FortiOS CLI</b></div>
   <p class="hint warnbox lockout"><b>Before you paste:</b> back up the config and do not use the port you manage through. Full checklist: Export tab.</p>
@@ -483,6 +488,7 @@
 <script src="sample.js"></script>
 <script src="brief.js"></script>
 <script src="lab.js"></script>
+<script src="briefview.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

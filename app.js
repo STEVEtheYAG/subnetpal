@@ -112,16 +112,53 @@
     $('#topClientSel').innerHTML = list.map(c => `<option value="${esc(c.id)}"${c.id === store.current ? ' selected' : ''}>${esc(c.name || 'New client')}${c.site ? ' · ' + esc(c.site) : ''}</option>`).join('');
     $('#samples').innerHTML = Object.keys(Intake.SAMPLES).map(k => `<button class="btn sm" type="button" data-sample="${esc(k)}">+ ${esc(k)}</button>`).join('');
   }
-  // View client contract/brief: enabled only when the job has a brief (c.brief); opens Prepare where the brief sections live.
+  // View client contract/brief: a popout over the current tab. The file or text lives in memory only (briefview.js); after a reload only the kept items remain.
+  const briefDocs = BriefView.create(URL);
+  let briefPick = null, contractPick = null;   // the file last read on the Brief screen / contract box, kept until it is applied
+  const briefItems = b => !!(b && (b.confirmed && b.confirmed.length || b.assumptions && b.assumptions.length || b.open && b.open.length));
   function paintBriefBtn() {
-    const c = cur(), b = c && c.brief, has = !!(b && (b.confirmed && b.confirmed.length || b.assumptions && b.assumptions.length || b.open && b.open.length));
+    const c = cur(), has = !!(c && (briefItems(c.brief) || briefDocs.get(c.id)));
     const btn = $('#btnViewBrief'); if (!btn) return;
-    btn.disabled = !has; btn.title = has ? 'Show the brief kept with this job (Prepare tab)' : 'No brief on this job yet';
+    btn.disabled = !has; btn.title = has ? 'Show the client brief or contract' : 'No brief on this job yet';
+  }
+  function keptText(c) {
+    const b = c.brief || {}, out = [];
+    [['Confirmed', b.confirmed], ['Assumptions', b.assumptions], ['Open questions', b.open]].forEach(([h, l]) => {
+      if (l && l.length) out.push(h, ...l.map(x => typeof x === 'string' ? '- ' + x : '- ' + [x.label, h === 'Open questions' ? x.q : x.value].filter(Boolean).join(': ')), '');
+    });
+    const notes = c.prep && c.prep.text; if (notes) out.push('Notes', notes);
+    return out.join('\n');
+  }
+  function paintBriefDlg(asText) {
+    const c = cur(), d = briefDocs.get(c.id), pdf = !!(d && d.url) && !asText;
+    $('#brieftitle').textContent = (d && d.name) || (c.name || 'Client') + ' brief';
+    $('#briefframe').hidden = !pdf; $('#briefbody').hidden = pdf;
+    if (pdf) { if ($('#briefframe').getAttribute('src') !== d.url) $('#briefframe').src = d.url; } else if (!d || !d.url) $('#briefframe').removeAttribute('src');
+    $('#briefopen').hidden = $('#briefdown').hidden = !(d && d.url);
+    if (d && d.url) { $('#briefopen').href = $('#briefdown').href = d.url; $('#briefdown').download = d.name || 'brief.pdf'; }
+    const sw = $('#briefswitch'); sw.hidden = !(d && d.url && d.text.trim()); sw.textContent = asText ? 'Show PDF' : 'Show text'; sw.dataset.text = asText ? '1' : '';
+    $('#briefnote').hidden = !!d;
+    $('#briefpre').textContent = pdf ? '' : (d ? d.text : keptText(c));
   }
   function viewBrief() {
-    setSideCollapsed(true);
-    const t = $('.rtabs [data-tab="prepare"]'); if (t) t.click();
-    const el = $('#prepbrief'); if (el && !el.hidden) el.scrollIntoView({ block: 'start' });
+    paintBriefDlg(false);
+    const dlg = $('#briefdlg'); if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  }
+  function bindBriefDlg() {
+    const dlg = $('#briefdlg'), close = () => { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); };
+    $('#briefclose').addEventListener('click', close);
+    dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+    $('#briefswitch').addEventListener('click', e => paintBriefDlg(!e.target.dataset.text));
+    $('#briefattach').addEventListener('change', async e => {
+      const f = e.target.files && e.target.files[0]; if (!f) return;
+      const id = cur().id;
+      try {
+        const kind = DocRead.kind(new Uint8Array(await f.arrayBuffer()), f.name);
+        const text = kind === 'pdf' && f.size <= DocRead.MAX_BYTES ? '' : await briefFileText(f);
+        briefDocs.set(id, { file: f, kind, text }); paintBriefDlg(false);
+      } catch (err) { toast((err && err.message) || 'The file could not be read.', 3500); }
+      e.target.value = '';
+    });
   }
   function selectClient(id) {
     if (id !== freshId) dropFresh();
@@ -177,7 +214,7 @@
     briefReset(); if (on) renderHome();
   }
   // New job: the brief screen. Scanning and highlighting are in brief.js; the text is cleared on leaving.
-  function briefReset() { briefRes = null; $('#briefText').value = ''; $('#briefFile').value = ''; $('#briefOut').hidden = true; $('#briefMsg').textContent = ''; }
+  function briefReset() { briefRes = null; briefPick = null; $('#briefText').value = ''; $('#briefFile').value = ''; $('#briefOut').hidden = true; $('#briefMsg').textContent = ''; }
   function showBrief() { briefReset(); $('#home').hidden = true; $('#brief').hidden = false; document.body.classList.add('onhome'); $('#briefText').focus(); }
   function enterSetup(addNew) {
     if (addNew) { const c = Intake.newClient('New client'); addClient(c); freshId = c.id; }
@@ -289,7 +326,7 @@
     $('#samplePrint').addEventListener('click', () => window.print());
     $('#sampleUse').addEventListener('click', useSample);
     $('#btnHome').addEventListener('click', () => showHome(true));
-    $('#btnViewBrief').addEventListener('click', viewBrief);
+    $('#btnViewBrief').addEventListener('click', viewBrief); bindBriefDlg();
     $('#homeNew').addEventListener('click', showBrief);
     $('#homeClean').addEventListener('click', () => {
       const ids = Home.blankIds(store.clients); if (!ids.length) return;
@@ -304,15 +341,17 @@
     $('#briefScan').addEventListener('click', () => { briefRes = Brief.scan($('#briefText').value); renderBrief(); });
     $('#briefFile').addEventListener('change', async e => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
-      try { $('#briefMsg').textContent = 'Reading the file on this device...'; $('#briefText').value = await briefFileText(f); briefRes = Brief.scan($('#briefText').value); renderBrief(); }
+      try { $('#briefMsg').textContent = 'Reading the file on this device...'; briefPick = null; const text = await briefFileText(f); briefPick = { file: f, kind: DocRead.kind(new Uint8Array(await f.slice(0, 4096).arrayBuffer()), f.name), text }; $('#briefText').value = text; briefRes = Brief.scan($('#briefText').value); renderBrief(); }
       catch (err) { e.target.value = ''; $('#briefMsg').textContent = (err && err.message) || 'The file could not be read. Paste the text instead.'; }
     });
     $('#briefCreate').addEventListener('click', () => {
       if (!briefRes || !briefRes.ok) return;
       const probe = applyReview(Intake.newClient('x'), briefRes, 'bf', $('#briefFound'));
       if (probe.bad) { $('#briefMsg').textContent = 'Fix these values first: ' + probe.bad.join(', ') + '.'; return; }
+      const text = $('#briefText').value;
       addClient(Intake.newClient('New client'));
       const { done, open } = applyReview(cur(), briefRes, 'bf', $('#briefFound'));
+      briefDocs.set(cur().id, { file: briefPick && briefPick.file, kind: briefPick && briefPick.kind, text }); paintBriefBtn();
       const pr = prep(); pr.text = Brief.mergeNotes(pr.text, Brief.notes(briefRes)).slice(0, 40000);
       Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
       const nc = open.filter(o => o.status === 'conflict').length;
@@ -322,7 +361,7 @@
       const o = e.target.closest('[data-open]'), t = e.target.closest('[data-toggle]'), d = e.target.closest('[data-deljob]');
       if (d) {
         const c = store.clients[d.dataset.deljob]; if (!c || !confirm(`Delete "${c.name || 'New client'}"? This cannot be undone.`)) return;
-        delete store.clients[c.id];
+        delete store.clients[c.id]; briefDocs.drop(c.id);
         const left = Object.values(store.clients).sort((x, y) => (y.updated || 0) - (x.updated || 0));
         if (left.length) { if (store.current === c.id) selectClient(left[0].id); } else addClient(Intake.newClient('New client'));
         save(); renderHome(); renderClientSel(); toast('Job deleted');
@@ -472,7 +511,7 @@
       (res.fields.length ? '<div class="btnrow"><button id="btnContractApply" class="btn sm primary" type="button">Apply selected to the intake</button><button id="btnContractCancel" class="btn sm" type="button">Cancel</button></div>' : '') +
       (res.missing.length ? `<details class="more2"><summary>Not found, left blank (${res.missing.length})</summary><p class="hint">${esc(res.missing.map(m => m.label).join(', '))}</p></details>` : '');
   }
-  function contractReset(keepMsg) { contractFound = null; $('#contract-text').value = ''; $('#contract-file').value = ''; $('#contract-review').innerHTML = ''; if (!keepMsg) cmsg(''); }
+  function contractReset(keepMsg) { contractFound = null; contractPick = null; $('#contract-text').value = ''; $('#contract-file').value = ''; $('#contract-review').innerHTML = ''; if (!keepMsg) cmsg(''); }
   // PDF text via the vendored PDF.js (./vendor, cached for offline use). Loaded only when a PDF is chosen. Text only: nothing is rendered or sent anywhere.
   async function pdfText(bytes) {
     let lib;
@@ -511,7 +550,7 @@
         if (kind === 'docx') { cmsg('Reading the Word file on this device...'); text = await DocRead.docxText(bytes); }
         else if (kind === 'pdf') { cmsg('Reading the PDF on this device...'); text = await pdfText(bytes); }
         else { if (f.size > 2 * 1024 * 1024) { reset(); cmsg('That file is over 2 MB. Paste just the relevant parts.', true); return; } text = new TextDecoder('utf-8').decode(bytes); }
-        $('#contract-text').value = text; cmsg('File read on this device. Press Find intake fields.');
+        contractPick = { file: f, kind }; $('#contract-text').value = text; cmsg('File read on this device. Press Find intake fields.');
       } catch (err) { reset(); cmsg((err && err.message) || 'The file could not be read. Paste the text instead.', true); }
     });
     $('#contract-review').addEventListener('click', e => {
@@ -521,6 +560,7 @@
       if (probe.bad) { cmsg('Fix these values first: ' + probe.bad.join(', ') + '.', true); return; }
       if (!probe.done.length) { cmsg('Nothing is ticked, so nothing was applied.', true); return; }
       const { done } = applyReview(cur(), contractFound, 'cf', $('#contract-review'));
+      briefDocs.set(cur().id, { file: contractPick && contractPick.file, kind: contractPick && contractPick.kind, text: $('#contract-text').value }); paintBriefBtn();
       Intake.applyIntake(cur()); touch(); renderIntake(); renderClientSel(); recalc();
       contractReset(true); cmsg(`Applied ${done.length} field${done.length === 1 ? '' : 's'} to the intake. The contract text has been cleared from this page.`);
     });
@@ -1753,7 +1793,7 @@
   ensureClient();
   (function first() {
     const c = cur(); Intake.migrate(c); Intake.applyIntake(c);
-    renderClientSel(); renderIntake(); recalc();
+    renderClientSel(); renderIntake(); recalc(); paintBriefBtn();
     initSide();
   }());
   setOpen('plan', false);
