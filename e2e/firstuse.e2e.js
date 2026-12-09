@@ -92,9 +92,11 @@ const test = async (name, fn) => { try { await fn(); passed++; console.log('  ok
   });
   await test('Remote: turn-on button switches remote access on', async () => {
     await p.click('.rtabs [data-tab="remote"]');
-    if (await p.isVisible('#remoteoff')) { await p.click('#remoteTurnOn'); }
+    await p.evaluate(() => { const cb = document.querySelector('#rem-on'); if (cb.checked) { cb.checked = false; cb.dispatchEvent(new Event('input', { bubbles: true })); } });
+    await p.click('#remoteTurnOn');
     assert.ok(await p.isChecked('#rem-on') && await p.isVisible('#rem-count'), 'opens Client info at the remote staff count');
     await p.click('#btnBack'); await p.waitForSelector('#remoteon:not([hidden])');
+    assert.ok(!(await p.isVisible('#remoteoff')), 'the "off" panel goes away once remote access is on');
   });
   await test('error link scrolls to the Things to review box', async () => {
     await p.click('#btnHome'); await p.click('#homeNew'); await p.click('#briefBlank');

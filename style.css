@@ -946,6 +946,7 @@ body.onhome .side, body.onhome .app, body.onhome #sideTab { display: none !impor
 .banner.flash, #warn.flash { outline: 3px solid var(--bad, #b3261e); outline-offset: 2px; }
 .labintro { margin: 0 0 8px; font-size: 15px; }
 .remoteoff { display: grid; gap: 6px; justify-items: start; }
+.remoteoff[hidden] { display: none; }
 .lockout { border-left: 4px solid var(--bad, #b3261e); }
 
 /* v84: [hidden] must win over display:flex, and the welcome title is a real heading, not a muted label */

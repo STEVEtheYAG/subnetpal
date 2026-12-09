@@ -97,7 +97,7 @@
     matches(S, re).forEach(h => {
       if (opts.skip && opts.skip.test(h.s.slice(Math.max(0, h.m.index - 32), h.m.index))) return;
       if (opts.skipAfter && opts.skipAfter.test(h.s.slice(h.m.index + h.m[0].length, h.m.index + h.m[0].length + 40))) return;
-      const a = toNum(h.m[1]), b = h.m[2] !== undefined && h.m[2] !== '' ? toNum(h.m[2]) : 0, v = Math.max(a, b);
+      const nums = h.m.slice(1).filter(Boolean).map(toNum), a = nums[0] || 0, b = nums[1] || 0, v = Math.max(a, b);   // a pattern with alternatives captures in whichever one matched
       if (!(v >= 1 && v <= MAX_COUNT)) return;
       vals.push({ h, v, range: !!b || RANGE_PRE.test(h.s.slice(Math.max(0, h.m.index - 16), h.m.index)), hedge: HEDGE.test(h.s.slice(Math.max(0, h.m.index - 22), h.m.index + (h.m[0].length > 0 ? 0 : 0))) });
     });
@@ -112,6 +112,17 @@
     const v = m[1].replace(/\s*[(\[].*$/, '').replace(/[.;,\s]+$/, '').trim(); if (!v || v.length > len) return null;
     return { value: v, snippet: m[0].trim().slice(0, 200), sentence: m[0].trim(), hit: v };
   };
+
+  // Ways a brief gives the remote staff number: "5 work from home", "11 VPN users", "11 users on FortiClient", "Remote users: 11", "VPN for 11 staff".
+  const WHO = '(?:users?|staff|workers?|employees|people)';
+  const REMOTE_N = new RegExp([
+    '\\b' + NUM + '\\s+(?:of\\s+(?:the\\s+)?)?(?:staff\\s+)?(?:will\\s+)?(?:work\\s+)?(?:remote(?:ly)?|from\\s+home|home)(?:[- ]?(?:work\\w*|staff|users|employees|workers))?\\b',
+    '\\b' + NUM + '\\s+(?:of\\s+(?:the\\s+)?)?(?:vpn|forticlient)\\s+' + WHO + '\\b',
+    '\\b' + NUM + '\\s+(?:of\\s+(?:the\\s+)?)?' + WHO + '\\s+(?:(?:who|will|can|may|must|need|needs|require|requires|to|use|uses|using|connect|connects|connecting|work|works|working|dial|in|on|via|with|over|through|the|a|an)\\s+){0,5}(?:forticlient|(?:(?:ssl|ipsec)[- ])?vpn|remote\\s+access|remotely|from\\s+home)\\b',
+    '\\b(?:remote|vpn|forticlient)\\s+(?:(?:vpn|access)\\s+)?' + WHO + '\\s*[:=]\\s*' + NUM + '\\b',
+    '\\b(?:remote\\s+access|vpn)\\s+for\\s+' + NUM + '\\s+' + WHO + '\\b',
+  ].join('|'));
+  const remoteCountOf = S => count(S, REMOTE_N, { skip: /site[- ]to[- ]site\W*$/i });
 
   // ---- the rules, one per field ----
   const NOUN_STAFF = '(?:members of staff|staff members|staff|employees|colleagues|seats|workstations|desks|users|people)';
@@ -159,9 +170,12 @@
       const strong = feature(S, /\b(?:remote\s+(?:staff|workers?|users?|employees|working)|work(?:ing)?\s+from\s+home|home[- ]?working|wfh|teleworkers?|hybrid\s+working)\b/);
       if (strong) return strong;
       const weak = feature(S, /\b(?:remote access|vpn)\b/);
+      // A number of people on the VPN means remote staff, unless the text also says there is no VPN (the pair check then flags it).
+      const n = !weak || (weak.value && !weak.conflict) ? remoteCountOf(S) : null;
+      if (n) return Object.assign({}, n, { value: true, conf: 'medium', conflict: false, inferred: false, note: '', alts: [] });
       return weak && weak.value ? Object.assign(weak, { conf: 'low', inferred: true, note: 'Remote access or VPN is mentioned, but not remote staff. It may be site-to-site.' }) : weak;
     },
-    remoteCount: S => count(S, new RegExp('\\b' + NUM + '\\s+(?:of\\s+(?:the\\s+)?)?(?:staff\\s+)?(?:will\\s+)?(?:work\\s+)?(?:remote(?:ly)?|from\\s+home|home)(?:[- ]?(?:work\\w*|staff|users|employees|workers))?\\b')),
+    remoteCount: S => remoteCountOf(S),
     industry(S) {
       const sets = {
         clinic: /\b(?:clinic|dental|dentist|surgery|medical|patients?|healthcare|gp practice|physio\w*|optician|veterinary|vets?)\b/,
