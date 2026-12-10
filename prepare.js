@@ -9,7 +9,7 @@
   const STEPS = [
     { id: 'nouns', title: 'Underline the nouns', text: 'Read the brief and underline every person, place, device and service. These become your networks, objects and flows.', tab: '' },
     { id: 'map', title: 'Draw the map', text: 'Sketch the internet, the firewall and each group of people or devices on the drawing board below.', tab: '' },
-    { id: 'base', title: 'Base build', text: 'Interfaces, VLANs, addresses, DHCP, DNS and routes. Fill in the client info, then check the Plan tab.', tab: 'plan' },
+    { id: 'base', title: 'Base build', text: 'Interfaces, VLANs, addresses, DHCP, DNS and routes. Fill in the client info, then check the Network Plan tab.', tab: 'plan' },
     { id: 'flows', title: 'List the flows', text: 'Who needs to reach what, and how. One row per flow in the flows table below.', tab: '' },
     { id: 'pols', title: 'Policies', text: 'One policy per flow, most specific first, deny everything else last. Use Make policy on each flow.', tab: 'policies' },
     { id: 'admin', title: 'Admin', text: 'Admin access from Management only (trusted hosts), MFA, a backup admin, and a config backup. See the pre-flight checklist.', tab: 'export' },
