@@ -456,3 +456,9 @@ Steven built a real FortiGate from SubnetPal's CLI; Bob found 5 gaps. The genera
 
 - **Top bar + Firewall-PAL name (cache v92).** App renamed Firewall-PAL in the page title, install name and a small brand mark (firewall icon + name) fixed at the bottom left on desktop (>=1000px; hidden on phones). Top bar order: Home, Client select (moved out of the Client info page), View client contract/brief, Client info; System Settings stays right. Assumption: the View brief button is disabled until the job has a brief (c.brief confirmed/assumptions/questions) and opens Prepare, scrolled to the "From the brief" section (the brief text itself is not stored). The README and reports still say SubnetPal inside.
 - **v94:** brand bigger (24px icon, 16px text), 24px/20px margin from edges, name now Firewall-PAL.
+
+## Brief viewer popout (cache v106)
+
+- **View client contract/brief** now opens a popout over the current tab instead of switching to Prepare. A PDF shows in the browser's own PDF viewer, with Show text, Open in new tab and Download. Word, text and pasted briefs show as text.
+- **Assumption (ask before changing):** the file and its full text are held in memory only, never in `localStorage`, and are gone after a reload. The popout then shows the items and notes kept with the job and lets you choose the file again.
+- Some phone browsers show only the first page of a PDF inside a popout; use Open in new tab there.
