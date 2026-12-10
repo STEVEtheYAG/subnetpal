@@ -36,7 +36,7 @@
   const TAB_ORDER = ['prepare', 'plan', 'diagram', 'policies', 'remote', 'export', 'lab'];
   const nextTab = name => { const i = TAB_ORDER.indexOf(name); return i >= 0 && i < TAB_ORDER.length - 1 ? TAB_ORDER[i + 1] : null; };
   // Step strip: Brief > Prepare > Plan > Policies > Export. Brief ticks once the intake has content; the others tick once visited (c.seen).
-  const STEPS = [{ id: 'brief', label: 'Brief' }, { id: 'prepare', label: 'Prepare' }, { id: 'plan', label: 'Plan' }, { id: 'policies', label: 'Policies' }, { id: 'export', label: 'Export' }];
+  const STEPS = [{ id: 'brief', label: 'Brief' }, { id: 'prepare', label: 'Prepare' }, { id: 'plan', label: 'Network Plan' }, { id: 'policies', label: 'Policies' }, { id: 'export', label: 'Export' }];
   function stepDone(c, id) { if (!c) return false; if (id === 'brief') return !isBlank(c); return !!(c.seen && c.seen[id]); }
   // KPI chip strip numbers: jobs, current, completed, and client questions still open on current jobs.
   function kpis(clients) {

@@ -28,7 +28,8 @@ t('nextTab follows the tab order and stops at the last tab', () => {
   assert.strictEqual(Home.nextTab('lab'), null);
   assert.strictEqual(Home.nextTab('nope'), null);
 });
-t('step strip is Brief, Prepare, Plan, Policies, Export', () => {
+t('step strip is Brief, Prepare, Network Plan, Policies, Export', () => {
+  assert.strictEqual(Home.STEPS[2].label, 'Network Plan');
   assert.deepStrictEqual(Home.STEPS.map(s => s.id), ['brief', 'prepare', 'plan', 'policies', 'export']);
 });
 t('step ticks: brief from content, others from seen', () => {
